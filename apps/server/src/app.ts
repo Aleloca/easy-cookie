@@ -6,6 +6,7 @@ import type { ServerConfig } from './env.js';
 import { ApiError, notFound } from './lib/errors.js';
 import { serveFile } from './lib/files.js';
 import { RateLimiter } from './lib/rate-limit.js';
+import { mcpRoutes } from './mcp/route.js';
 import { oauthRoutes } from './oauth/routes.js';
 import { adminRoutes } from './routes/admin.js';
 import { legalRoutes } from './routes/legal.js';
@@ -50,6 +51,7 @@ export function createApp(opts: { config: ServerConfig; prisma?: PrismaClient; d
   app.route('/', legalRoutes(deps));
   app.route('/', secretRoutes(deps));
   app.route('/', oauthRoutes(deps));
+  app.route('/', mcpRoutes(deps));
   app.route('/admin/api', adminRoutes(deps));
 
   // Built assets of @easy-cookie/core. The legal stylesheet comes from

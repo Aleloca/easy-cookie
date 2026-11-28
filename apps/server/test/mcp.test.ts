@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { revokeTokenById } from '../src/oauth/store.js';
+import { makeApp, mcpClient, oauthToken, prisma, resetDb } from './helpers.js';
+
+const init = {
+  jsonrpc: '2.0',
+  id: 1,
+  method: 'initialize',
+  params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '1' } },
+};
+const post = (app: ReturnType<typeof makeApp>['app'], headers: Record<string, string> = {}) =>
+  app.request('/mcp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', ...headers },
+    body: JSON.stringify(init),
+  });
+
+describe('/mcp', () => {
+  beforeEach(resetDb);
+
+  it('401 with resource_metadata and no bearer', async () => {
+    const { app } = makeApp();
+    const res = await post(app);
+    expect(res.status).toBe(401);
+    expect(res.headers.get('www-authenticate')).toContain(
+      'resource_metadata="https://consent.test/.well-known/oauth-protected-resource"',
+    );
+    expect(res.headers.get('access-control-expose-headers')).toContain('WWW-Authenticate');
+    expect((await res.json()).error.code).toBe('unauthorized');
+  });
+
+  it('503 when PUBLIC_URL is empty', async () => {
+    const { app } = makeApp({ publicUrl: '' });
+    const res = await post(app);
+    expect(res.status).toBe(503);
+    expect((await res.json()).error.code).toBe('mcp_unavailable');
+  });
+
+  it('answers the CORS preflight', async () => {
+    const { app } = makeApp();
+    const res = await app.request('/mcp', { method: 'OPTIONS', headers: { Origin: 'https://claude.ai', 'Access-Control-Request-Method': 'POST' } });
+    expect(res.status).toBeLessThan(300);
+    expect(res.headers.get('access-control-allow-headers')).toContain('Authorization');
+  });
+
+  it('405 on GET and DELETE with a valid token', async () => {
+    const { app } = makeApp();
+    const token = await oauthToken(app);
+    for (const method of ['GET', 'DELETE']) {
+      const res = await app.request('/mcp', { method, headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' } });
+      expect(res.status).toBe(405);
+    }
+  });
+
+  it('connects with a token and lists tools', async () => {
+    const { app } = makeApp();
+    const client = await mcpClient(app, await oauthToken(app));
+    expect(client.getServerVersion()?.name).toBe('easy-cookie');
+    expect(client.getInstructions()).toMatch(/preview/i);
+    const { tools } = await client.listTools();
+    expect(tools.map((x) => x.name)).toContain('whoami');
+    const res = await client.callTool({ name: 'whoami', arguments: {} });
+    expect(JSON.stringify(res.content)).toContain('admin@example.com');
+    await client.close();
+  });
+
+  it('401 after the token is revoked', async () => {
+    const { app } = makeApp();
+    const token = await oauthToken(app);
+    expect((await post(app, { Authorization: `Bearer ${token}` })).status).toBe(200);
+    const row = await prisma.oAuthToken.findFirstOrThrow();
+    await revokeTokenById(prisma, row.id);
+    const res = await post(app, { Authorization: `Bearer ${token}` });
+    expect(res.status).toBe(401);
+    expect(res.headers.get('www-authenticate')).toContain('resource_metadata=');
+  });
+
+  it('401 after the admin is deleted', async () => {
+    const { app } = makeApp();
+    const token = await oauthToken(app);
+    await prisma.adminUser.deleteMany();
+    const res = await post(app, { Authorization: `Bearer ${token}` });
+    expect(res.status).toBe(401);
+    expect(res.headers.get('www-authenticate')).toContain('resource_metadata=');
+  });
+});
