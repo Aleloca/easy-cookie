@@ -44,7 +44,7 @@ export function makeApp(overrides: Partial<ServerConfig> = {}) {
 
 export async function resetDb() {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE "LegalDocumentVersion", "LegalDocument", "ConsentRecord", "PolicyVersion", "Site", "AdminSession", "AdminUser" RESTART IDENTITY CASCADE',
+    'TRUNCATE "LegalDocumentVersion", "LegalDocument", "ConsentRecord", "PolicyVersion", "Site", "AdminSession", "OAuthToken", "OAuthAuthorizationCode", "OAuthClient", "AdminUser" RESTART IDENTITY CASCADE',
   );
 }
 
