@@ -66,6 +66,25 @@ describe('/mcp', () => {
     await client.close();
   });
 
+  it('serves the setup_project prompt', async () => {
+    const { app } = makeApp();
+    const client = await mcpClient(app, await oauthToken(app));
+    const { prompts } = await client.listPrompts();
+    expect(prompts.map((x) => x.name)).toContain('setup_project');
+    const get = async (args: Record<string, string>) => {
+      const res = await client.getPrompt({ name: 'setup_project', arguments: args });
+      expect(res.messages).toHaveLength(1);
+      return (res.messages[0]!.content as { text: string }).text;
+    };
+    const text = await get({ domain: 'example.com' });
+    for (const needle of ['preview_publish_revision', 'get_integration', 'publish_legal_document', '{{cookie-table}}', 'example.com']) {
+      expect(text).toContain(needle);
+    }
+    expect(await get({ domain: 'example.com', framework: 'next' })).toContain('@easy-cookie/next');
+    expect(await get({ domain: 'example.com', existingPolicyUrl: 'https://example.com/privacy' })).toContain('https://example.com/privacy');
+    await client.close();
+  });
+
   it('401 after the token is revoked', async () => {
     const { app } = makeApp();
     const token = await oauthToken(app);
