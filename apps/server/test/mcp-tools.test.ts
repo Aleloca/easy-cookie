@@ -148,3 +148,86 @@ describe('read-only MCP tools', () => {
     expect(all).not.toContain(site.secretKey);
   });
 });
+
+describe('write MCP tools', () => {
+  beforeEach(resetDb);
+
+  it('create_site strips the secret key and adds the note', async () => {
+    const { call, client } = await setup();
+    const { tools } = await client.listTools();
+    expect(tools.find((t) => t.name === 'create_site')!.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    const r = await call('create_site', { name: 'B', domain: 'b.com', origins: ['https://b.com'] });
+    expect(r.isError).toBe(false);
+    expect(r.json.site.name).toBe('B');
+    expect(r.json.note).toContain('rotating it in the console');
+    expect(r.text).not.toMatch(/sk_[0-9A-Za-z]{32}/);
+    expect(r.text).not.toContain('secretKey');
+  });
+
+  it('create_site with an invalid origin fails', async () => {
+    const { call } = await setup();
+    const r = await call('create_site', { name: 'B', domain: 'b.com', origins: ['nope'] });
+    expect(r.isError).toBe(true);
+    expect(r.json.error.code).toBe('invalid_site');
+  });
+
+  it('update_site', async () => {
+    const { call, site } = await setup();
+    const r = await call('update_site', { siteId: site.id, name: 'Renamed', consentRetentionMonths: 12 });
+    expect(r.json).toMatchObject({ name: 'Renamed', consentRetentionMonths: 12 });
+    expect((await call('update_site', { siteId: site.id, consentRetentionMonths: null })).json.consentRetentionMonths).toBeNull();
+    expect((await call('update_site', { siteId: site.id, origins: ['x'] })).json.error.code).toBe('invalid_site');
+  });
+
+  it('update_draft replaces the draft', async () => {
+    const { call, site } = await setup();
+    const cur = (await call('get_draft', { siteId: site.id })).json.config;
+    const r = await call('update_draft', { siteId: site.id, config: { ...cur, revision: 'zz' } });
+    expect(r.json.config.revision).toBe('zz');
+    expect(Array.isArray(r.json.issues)).toBe(true);
+  });
+
+  it('patch_draft adds then removes a catalog service', async () => {
+    const { call, site } = await setup();
+    const a = await call('patch_draft', { siteId: site.id, ops: [{ op: 'add_catalog_service', id: 'ga4' }] });
+    expect(a.json.config.services.ga4).toBeDefined();
+    expect(Array.isArray(a.json.issues)).toBe(true);
+    expect((await call('patch_draft', { siteId: site.id, ops: [{ op: 'add_catalog_service', id: 'ga4' }] })).json.error.code).toBe('service_exists');
+    const b = await call('patch_draft', { siteId: site.id, ops: [{ op: 'remove_service', key: 'ga4' }] });
+    expect(b.json.config.services?.ga4).toBeUndefined();
+    expect((await call('patch_draft', { siteId: site.id, ops: [{ op: 'remove_service', key: 'ga4' }] })).json.error.code).toBe('not_found');
+    expect((await call('patch_draft', { siteId: site.id, ops: [{ op: 'add_catalog_service', id: 'zzz' }] })).json.error.code).toBe('not_found');
+    expect((await call('patch_draft', { siteId: site.id, ops: [{ op: 'add_catalog_service', id: 'ga4', category: 'nope' }] })).json.error.code).toBe('invalid_op');
+  });
+
+  it('patch_draft with a failing second op saves nothing', async () => {
+    const { call, site } = await setup();
+    const before = (await call('get_draft', { siteId: site.id })).json;
+    const r = await call('patch_draft', {
+      siteId: site.id,
+      ops: [{ op: 'add_catalog_service', id: 'ga4' }, { op: 'remove_service', key: 'missing' }],
+    });
+    expect(r.isError).toBe(true);
+    const after = (await call('get_draft', { siteId: site.id })).json;
+    expect(after.updatedAt).toBe(before.updatedAt);
+    expect(after.config.services?.ga4).toBeUndefined();
+  });
+
+  it('patch_draft set_texts', async () => {
+    const { call, site } = await setup();
+    const r = await call('patch_draft', { siteId: site.id, ops: [{ op: 'set_texts', lang: 'it', path: 'banner.title', value: 'Ciao' }] });
+    expect(r.json.config.texts.it.banner.title).toBe('Ciao');
+    for (const path of ['__proto__.x', 'a.constructor', 'a..b']) {
+      const bad = await call('patch_draft', { siteId: site.id, ops: [{ op: 'set_texts', lang: 'it', path, value: 'x' }] });
+      expect(bad.json.error.code).toBe('invalid_op');
+    }
+  });
+
+  it('update_legal_draft sets one translation', async () => {
+    const { call, site } = await setup();
+    const r = await call('update_legal_draft', { siteId: site.id, kind: 'cookie', lang: 'it', title: 'Cookie', body: 'Corpo nuovo' });
+    expect(r.isError).toBe(false);
+    const doc = await call('get_legal_document', { siteId: site.id, kind: 'cookie' });
+    expect(doc.json.draft.translations.it).toEqual({ title: 'Cookie', body: 'Corpo nuovo' });
+  });
+});

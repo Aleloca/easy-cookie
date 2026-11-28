@@ -1,7 +1,8 @@
 import { LEGAL_KINDS, type LegalKind } from '@easy-cookie/policy';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { documentDetail, ensureDocument, legalSummaries } from '../../services/legal.js';
+import type { Prisma } from '@prisma/client';
+import { documentDetail, ensureDocument, legalSummaries, parseContent } from '../../services/legal.js';
 import { fail, loadSiteOrFail, ok, type ToolContext } from '../context.js';
 
 const READ_ONLY = { readOnlyHint: true, idempotentHint: true } as const;
@@ -41,6 +42,39 @@ export function registerLegalTools(server: McpServer, ctx: ToolContext): void {
         const site = await loadSiteOrFail(ctx, siteId);
         const doc = await ensureDocument(prisma, site, kind as LegalKind);
         return ok(await documentDetail(prisma, doc));
+      } catch (e) {
+        return fail(e);
+      }
+    },
+  );
+
+  server.registerTool(
+    'update_legal_draft',
+    {
+      description:
+        'Set one language of a legal document draft (body in Markdown, optional title); other languages are kept. Not published until you publish.',
+      inputSchema: {
+        siteId,
+        kind: z.enum(LEGAL_KINDS as unknown as [string, ...string[]]).describe('cookie, privacy or terms'),
+        lang: z.string().min(1).describe('Language code, e.g. it'),
+        title: z.string().optional(),
+        body: z.string(),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    },
+    async ({ siteId, kind, lang, title, body }) => {
+      try {
+        const site = await loadSiteOrFail(ctx, siteId);
+        const doc = await ensureDocument(prisma, site, kind as LegalKind);
+        const current = (doc.draft ?? { translations: {} }) as { translations?: Record<string, { title?: string; body?: string }> };
+        const translations = { ...(current.translations ?? {}) };
+        translations[lang] = { ...translations[lang], ...(title !== undefined ? { title } : {}), body };
+        const draft = parseContent({ translations });
+        const updated = await prisma.legalDocument.update({
+          where: { id: doc.id },
+          data: { draft: draft as unknown as Prisma.InputJsonValue, draftUpdatedAt: new Date() },
+        });
+        return ok(await documentDetail(prisma, updated));
       } catch (e) {
         return fail(e);
       }
