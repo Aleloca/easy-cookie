@@ -62,7 +62,7 @@ const it = {
     title: 'Collega un’app',
     // Rendered with the client, host and admin in <strong>: [before, afterClient, afterHost, afterAdmin].
     question: ['Consentire a ', ' (reindirizza a ', ') di gestire easy-cookie come ', '?'] as string[],
-    scopeNote: 'L’app potrà leggere e modificare i tuoi siti. Puoi revocare l’accesso in qualsiasi momento da «App collegate».',
+    scopeNote: 'L’app potrà leggere e modificare i tuoi siti, leggere i registri dei consensi e pubblicare revisioni del banner e documenti legali. Puoi revocare l’accesso in qualsiasi momento da «App collegate».',
     allow: 'Consenti',
     deny: 'Nega',
     invalid: 'Richiesta di autorizzazione non valida. Non è stato concesso nulla: torna all’app e riprova.',

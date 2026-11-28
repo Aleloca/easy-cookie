@@ -59,7 +59,7 @@ const en: Dict = {
   oauth: {
     title: 'Connect an app',
     question: ['Allow ', ' (redirects to ', ') to manage easy-cookie as ', '?'] as string[],
-    scopeNote: 'The app will be able to read and change your sites. You can revoke access at any time from "Connected apps".',
+    scopeNote: 'The app will be able to read and change your sites, read consent records and publish banner revisions and legal documents. You can revoke access at any time from "Connected apps".',
     allow: 'Allow',
     deny: 'Deny',
     invalid: 'Invalid authorization request. Nothing was granted: go back to the app and try again.',
