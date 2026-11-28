@@ -110,6 +110,22 @@ export function serializeRevision(v: PolicyVersion) {
   return { revision: v.revision, note: v.note, publishedAt: v.publishedAt.toISOString(), config: v.config };
 }
 
+/** `GET /sites/:id/revisions`: published revisions, newest first, with how many consent records each has. */
+export async function listRevisions(prisma: PrismaClient, siteId: string) {
+  const [versions, counts] = await Promise.all([
+    prisma.policyVersion.findMany({ where: { siteId }, orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }] }),
+    prisma.consentRecord.groupBy({ by: ['revision'], where: { siteId }, _count: { _all: true } }),
+  ]);
+  const byRev = new Map(counts.map((r) => [r.revision, r._count._all]));
+  return versions.map((v) => ({
+    revision: v.revision,
+    note: v.note,
+    publishedAt: v.publishedAt.toISOString(),
+    publishedBy: v.publishedBy,
+    recordCount: byRev.get(v.revision) ?? 0,
+  }));
+}
+
 /** Next free default revision for today: `YYYY-MM-DD`, then `-2`, `-3`… */
 export async function defaultRevision(prisma: PrismaClient, siteId: string, now = new Date()): Promise<string> {
   const base = isoDate(now);

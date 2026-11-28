@@ -85,6 +85,15 @@ export function serializeSummary(doc: LegalDocument, site: Site, published: Lega
   };
 }
 
+/** `GET /sites/:id/legal`: one summary per document kind. */
+export async function legalSummaries(prisma: PrismaClient, site: Site) {
+  const docs = await ensureDocuments(prisma, site);
+  const published = await prisma.legalDocumentVersion.findMany({
+    where: { OR: docs.filter((d) => d.publishedVersion).map((d) => ({ documentId: d.id, version: d.publishedVersion! })) },
+  });
+  return docs.map((d) => serializeSummary(d, site, published.find((v) => v.documentId === d.id) ?? null));
+}
+
 /** `GET /sites/:id/legal/:kind`. */
 export async function documentDetail(prisma: PrismaClient, doc: LegalDocument) {
   const versions = await prisma.legalDocumentVersion.findMany({

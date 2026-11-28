@@ -26,6 +26,7 @@ import {
   publishRevision,
   rotateSecret,
   createSite,
+  listRevisions,
   serializeRevision,
   serializeSite,
   totals30d,
@@ -33,10 +34,9 @@ import {
 import {
   documentDetail,
   ensureDocument,
-  ensureDocuments,
+  legalSummaries,
   parseContent,
   publishDocument,
-  serializeSummary,
   siteDefaultLanguage,
 } from '../services/legal.js';
 import { siteStats } from '../services/stats.js';
@@ -200,20 +200,7 @@ export function adminRoutes(deps: AppDeps) {
 
   app.get('/sites/:id/revisions', async (c) => {
     const site = await loadSite(c);
-    const [versions, counts] = await Promise.all([
-      prisma.policyVersion.findMany({ where: { siteId: site.id }, orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }] }),
-      prisma.consentRecord.groupBy({ by: ['revision'], where: { siteId: site.id }, _count: { _all: true } }),
-    ]);
-    const byRev = new Map(counts.map((r) => [r.revision, r._count._all]));
-    return c.json(
-      versions.map((v) => ({
-        revision: v.revision,
-        note: v.note,
-        publishedAt: v.publishedAt.toISOString(),
-        publishedBy: v.publishedBy,
-        recordCount: byRev.get(v.revision) ?? 0,
-      })),
-    );
+    return c.json(await listRevisions(prisma, site.id));
   });
 
   app.post('/sites/:id/revisions', async (c) => {
@@ -301,11 +288,7 @@ export function adminRoutes(deps: AppDeps) {
 
   app.get('/sites/:id/legal', async (c) => {
     const site = await loadSite(c);
-    const docs = await ensureDocuments(prisma, site);
-    const published = await prisma.legalDocumentVersion.findMany({
-      where: { OR: docs.filter((d) => d.publishedVersion).map((d) => ({ documentId: d.id, version: d.publishedVersion! })) },
-    });
-    return c.json(docs.map((d) => serializeSummary(d, site, published.find((v) => v.documentId === d.id) ?? null)));
+    return c.json(await legalSummaries(prisma, site));
   });
 
   app.get('/sites/:id/legal/:kind', async (c) => {

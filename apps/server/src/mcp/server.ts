@@ -1,6 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import pkg from '../../package.json' with { type: 'json' };
 import { ok, type ToolContext } from './context.js';
+import { registerCatalogTools } from './tools/catalog.js';
+import { registerIntegrationTools } from './tools/integration.js';
+import { registerLegalTools } from './tools/legal.js';
+import { registerSiteTools } from './tools/sites.js';
 
 const INSTRUCTIONS = [
   'easy-cookie manages cookie-consent sites, banner configuration and legal documents.',
@@ -17,5 +21,9 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
     { description: 'Return the admin account this connection is authorized as.', annotations: { readOnlyHint: true } },
     async () => ok({ email: ctx.admin.email }),
   );
+  registerSiteTools(server, ctx);
+  registerCatalogTools(server, ctx);
+  registerLegalTools(server, ctx);
+  registerIntegrationTools(server, ctx);
   return server;
 }
