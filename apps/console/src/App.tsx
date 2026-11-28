@@ -1,6 +1,8 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, RequireAuth } from './auth';
 import { Login } from './screens/Login';
+import { OAuthAuthorize } from './screens/OAuthAuthorize';
+import { ConnectedApps } from './screens/ConnectedApps';
 import { SitesList } from './screens/SitesList';
 import { SiteLayout } from './screens/site/SiteLayout';
 import { Overview } from './screens/site/Overview';
@@ -23,6 +25,22 @@ export function App() {
           element={
             <RequireAuth>
               <SitesList />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/oauth/authorize"
+          element={
+            <RequireAuth>
+              <OAuthAuthorize />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/connected-apps"
+          element={
+            <RequireAuth>
+              <ConnectedApps />
             </RequireAuth>
           }
         />

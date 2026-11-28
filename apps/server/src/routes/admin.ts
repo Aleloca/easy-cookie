@@ -10,6 +10,8 @@ import { randomToken, safeEqual, verifyPassword } from '../lib/crypto.js';
 import { ApiError, badRequest, forbidden, notFound, unauthorized } from '../lib/errors.js';
 import { clientIp } from '../lib/http.js';
 import { isObject, isoDate } from '../lib/util.js';
+import { redirectMatches } from '../oauth/redirects.js';
+import { createAuthCode, listActiveTokens, revokeTokenById } from '../oauth/store.js';
 import {
   csvHeader,
   csvRow,
@@ -363,6 +365,73 @@ export function adminRoutes(deps: AppDeps) {
       site: { name: site.name, domain: site.domain },
     });
     return c.json({ title: r.title, html: r.html, lang: r.lang });
+  });
+
+  // ---- OAuth consent + connected apps ---------------------------------------
+
+  const str = (v: unknown) => (typeof v === 'string' ? v : '');
+  const oauthError = (code: string, message: string) => new ApiError(400, code, message);
+
+  /** Validates authorize params. Throws 400 before anything can be redirected. */
+  const validateAuthorize = async (p: Record<string, unknown>) => {
+    const client = str(p.client_id)
+      ? await prisma.oAuthClient.findUnique({ where: { clientId: str(p.client_id) } })
+      : null;
+    if (!client) throw oauthError('invalid_client', 'Unknown client');
+    const redirectUri = str(p.redirect_uri);
+    if (!redirectUri || !redirectMatches(client.redirectUris, redirectUri))
+      throw oauthError('invalid_redirect_uri', 'redirect_uri is not registered for this client');
+    let redirectHost: string;
+    try {
+      redirectHost = new URL(redirectUri).host;
+    } catch {
+      throw oauthError('invalid_redirect_uri', 'redirect_uri is not a valid URL');
+    }
+    if (str(p.response_type) !== 'code') throw oauthError('invalid_request', 'response_type must be code');
+    const challenge = str(p.code_challenge);
+    if (!/^[A-Za-z0-9_-]{43,128}$/.test(challenge))
+      throw oauthError('invalid_request', 'code_challenge must be 43-128 base64url characters');
+    if (str(p.code_challenge_method) !== 'S256')
+      throw oauthError('invalid_request', 'code_challenge_method must be S256');
+    if (p.scope !== undefined && p.scope !== '' && p.scope !== 'easy-cookie')
+      throw oauthError('invalid_request', 'Unsupported scope');
+    return { client, redirectUri, redirectHost, challenge, state: str(p.state) };
+  };
+
+  app.get('/oauth/authorize-info', async (c) => {
+    const v = await validateAuthorize(c.req.query());
+    return c.json({ clientName: v.client.name, redirectHost: v.redirectHost, adminEmail: c.get('admin').email });
+  });
+
+  app.post('/oauth/authorize', async (c) => {
+    const body = await jsonBody(c);
+    const v = await validateAuthorize(body);
+    if (body.decision !== 'allow' && body.decision !== 'deny')
+      throw oauthError('invalid_request', "decision must be 'allow' or 'deny'");
+    const target = new URL(v.redirectUri);
+    if (body.decision === 'allow') {
+      target.searchParams.set(
+        'code',
+        await createAuthCode(prisma, {
+          clientId: v.client.clientId,
+          userId: c.get('admin').id,
+          redirectUri: v.redirectUri,
+          codeChallenge: v.challenge,
+          scope: 'easy-cookie',
+        }),
+      );
+    } else {
+      target.searchParams.set('error', 'access_denied');
+    }
+    if (v.state) target.searchParams.set('state', v.state);
+    return c.json({ redirectTo: target.toString() });
+  });
+
+  app.get('/oauth/tokens', async (c) => c.json(await listActiveTokens(prisma)));
+
+  app.delete('/oauth/tokens/:id', async (c) => {
+    if (!(await revokeTokenById(prisma, c.req.param('id')))) throw notFound('Token not found');
+    return c.body(null, 204);
   });
 
   app.all('*', () => {

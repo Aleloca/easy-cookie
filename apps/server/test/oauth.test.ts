@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { isAllowedRedirect, redirectMatches } from '../src/oauth/redirects.js';
 import { createAuthCode } from '../src/oauth/store.js';
 import { createAdmin } from '../src/services/admins.js';
-import { ADMIN, freshIp, makeApp, prisma, resetDb } from './helpers.js';
+import { ADMIN, adminClient, freshIp, makeApp, prisma, resetDb } from './helpers.js';
 
 describe('isAllowedRedirect', () => {
   it('accepts Claude callbacks, loopback and extra prefixes', () => {
@@ -182,5 +182,161 @@ describe('oauth endpoints', () => {
       form({ grant_type: 'refresh_token', refresh_token: 'nope', client_id: 'x' }),
     );
     expect(((await grant.json()) as any).error).toBe('invalid_grant');
+  });
+});
+
+describe('admin consent API', () => {
+  beforeEach(resetDb);
+  const redirect = 'https://claude.ai/api/mcp/auth_callback';
+  const verifier = 'v'.repeat(50);
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+
+  async function setup() {
+    const { app } = makeApp();
+    const admin = await adminClient(app);
+    const reg = await app.request('/oauth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': freshIp() },
+      body: JSON.stringify({ client_name: 'Claude', redirect_uris: [redirect] }),
+    });
+    const client = (await reg.json()) as any;
+    const params: Record<string, string> = {
+      client_id: client.client_id,
+      redirect_uri: redirect,
+      response_type: 'code',
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      state: 'st 1&x',
+      scope: 'easy-cookie',
+    };
+    const qs = (o: Record<string, string>) => `/oauth/authorize-info?${new URLSearchParams(o)}`;
+    return { app, admin, client, params, qs };
+  }
+
+  const exchange = (app: any, code: string, clientId: string) =>
+    app.request(
+      '/oauth/token',
+      form({
+        grant_type: 'authorization_code',
+        code,
+        redirect_uri: redirect,
+        client_id: clientId,
+        code_verifier: verifier,
+      }),
+    );
+
+  it('authorize-info returns client name and redirect host', async () => {
+    const { admin, params, qs } = await setup();
+    const res = await admin.get(qs(params));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ clientName: 'Claude', redirectHost: 'claude.ai', adminEmail: ADMIN.email });
+  });
+
+  it('refuses bad requests with 400 and never a redirectTo', async () => {
+    const { admin, params, qs } = await setup();
+    const noMethod = { ...params };
+    delete noMethod.code_challenge_method;
+    const cases: [Record<string, string>, string][] = [
+      [{ ...params, redirect_uri: 'https://evil.example/cb' }, 'invalid_redirect_uri'],
+      [{ ...params, redirect_uri: 'https://claude.ai/api/mcp/other' }, 'invalid_redirect_uri'],
+      [{ ...params, redirect_uri: 'https://claude.com/api/mcp/auth_callback' }, 'invalid_redirect_uri'],
+      [{ ...params, client_id: 'nope' }, 'invalid_client'],
+      [{ ...params, code_challenge_method: 'plain' }, 'invalid_request'],
+      [noMethod, 'invalid_request'],
+      [{ ...params, code_challenge: 'short' }, 'invalid_request'],
+      [{ ...params, response_type: 'token' }, 'invalid_request'],
+      [{ ...params, scope: 'admin' }, 'invalid_request'],
+    ];
+    for (const [p, code] of cases) {
+      const info = await admin.get(qs(p));
+      expect(info.status).toBe(400);
+      expect(((await info.json()) as any).error.code).toBe(code);
+      const post = await admin.post('/oauth/authorize', { ...p, decision: 'allow' });
+      expect(post.status).toBe(400);
+      const body = (await post.json()) as any;
+      expect(body.error.code).toBe(code);
+      expect(body.redirectTo).toBeUndefined();
+    }
+    expect(await prisma.oAuthAuthorizationCode.count()).toBe(0);
+  });
+
+  it('refuses localhost vs 127.0.0.1 host mismatch', async () => {
+    const { app, admin, params, qs } = await setup();
+    const reg = await app.request('/oauth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': freshIp() },
+      body: JSON.stringify({ client_name: 'CLI', redirect_uris: ['http://localhost:1234/cb'] }),
+    });
+    const c2 = (await reg.json()) as any;
+    const res = await admin.get(qs({ ...params, client_id: c2.client_id, redirect_uri: 'http://127.0.0.1:1234/cb' }));
+    expect(res.status).toBe(400);
+  });
+
+  it('allow returns a code that exchanges, with state echoed', async () => {
+    const { app, admin, client, params } = await setup();
+    const res = await admin.post('/oauth/authorize', { ...params, decision: 'allow' });
+    expect(res.status).toBe(200);
+    const url = new URL(((await res.json()) as any).redirectTo);
+    expect(url.origin + url.pathname).toBe(redirect);
+    expect(url.searchParams.get('state')).toBe('st 1&x');
+    const tok = await exchange(app, url.searchParams.get('code')!, client.client_id);
+    expect(tok.status).toBe(200);
+  });
+
+  it('deny returns access_denied and preserves the redirect query', async () => {
+    const { app, admin, params } = await setup();
+    const res = await admin.post('/oauth/authorize', { ...params, decision: 'deny' });
+    const url = new URL(((await res.json()) as any).redirectTo);
+    expect(url.searchParams.get('error')).toBe('access_denied');
+    expect(url.searchParams.get('state')).toBe('st 1&x');
+    expect(url.searchParams.get('code')).toBeNull();
+    const reg = await app.request('/oauth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': freshIp() },
+      body: JSON.stringify({ client_name: 'CLI', redirect_uris: ['http://localhost:1234/cb?a=1'] }),
+    });
+    const c2 = (await reg.json()) as any;
+    const r2 = await admin.post('/oauth/authorize', {
+      ...params,
+      client_id: c2.client_id,
+      redirect_uri: 'http://localhost:9999/cb?a=1',
+      decision: 'deny',
+    });
+    const u2 = new URL(((await r2.json()) as any).redirectTo);
+    expect(u2.searchParams.get('a')).toBe('1');
+    expect(u2.searchParams.get('error')).toBe('access_denied');
+    expect(u2.port).toBe('9999');
+  });
+
+  it('authorize needs the CSRF header and a session', async () => {
+    const { app, admin, params } = await setup();
+    const res = await admin.call('POST', '/oauth/authorize', { ...params, decision: 'allow' }, { 'X-CSRF-Token': 'x' });
+    expect(res.status).toBe(403);
+    expect((await app.request('/admin/api/oauth/tokens')).status).toBe(401);
+  });
+
+  it('serves the console index for the authorize deep link', async () => {
+    const { app } = makeApp();
+    const res = await app.request('/admin/oauth/authorize?client_id=x');
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('id="root"');
+  });
+
+  it('lists tokens and revokes them', async () => {
+    const { app, admin, client, params } = await setup();
+    const allow = await admin.post('/oauth/authorize', { ...params, decision: 'allow' });
+    const code = new URL(((await allow.json()) as any).redirectTo).searchParams.get('code')!;
+    const tok = (await (await exchange(app, code, client.client_id)).json()) as any;
+    const list = (await (await admin.get('/oauth/tokens')).json()) as any[];
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ clientName: 'Claude', adminEmail: ADMIN.email });
+    expect((await admin.del(`/oauth/tokens/${list[0].id}`)).status).toBe(204);
+    const ref = await app.request(
+      '/oauth/token',
+      form({ grant_type: 'refresh_token', refresh_token: tok.refresh_token, client_id: client.client_id }),
+    );
+    expect(ref.status).toBe(400);
+    expect((await admin.del('/oauth/tokens/does-not-exist')).status).toBe(404);
+    expect(await (await admin.get('/oauth/tokens')).json()).toEqual([]);
   });
 });

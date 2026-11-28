@@ -11,7 +11,7 @@
  * and `sessionStorage['ec-mock-session'] = '0'` starts logged out.
  */
 import { validateConfig, type ConsentMethod, type EasyCookieConfig } from '@easy-cookie/core/shared';
-import type { ConsentRecord, CreatedSite, LegalDocContent, LegalKind, Stats } from '../api/types';
+import type { ConnectedApp, ConsentRecord, CreatedSite, LegalDocContent, LegalKind, Stats } from '../api/types';
 import { LEGAL_KINDS, METHODS } from '../api/types';
 import { contentPlaceholders } from '../lib/legal';
 import { MOCK_CATALOG } from './catalog';
@@ -59,6 +59,24 @@ export function createMockServer(opts: MockServerOptions = {}) {
     });
   const fail = (status: number, code: string, message: string, issues?: unknown) =>
     json(status, { error: { code, message, ...(issues ? { issues } : {}) } });
+
+  let apps: ConnectedApp[] = [
+    {
+      id: 'tok_1',
+      clientName: 'Claude',
+      adminEmail: user.email,
+      createdAt: new Date(now() - 5 * DAY).toISOString(),
+      lastUsedAt: new Date(now() - DAY).toISOString(),
+      expiresAt: new Date(now() + 25 * DAY).toISOString(),
+    },
+  ];
+  /** Mock of the server's authorize validation: only the Claude callback is registered. */
+  const oauthCheck = (p: Record<string, string>): string | null => {
+    if (p.client_id !== 'mock_client') return 'invalid_client';
+    if (p.redirect_uri !== 'https://claude.ai/api/mcp/auth_callback') return 'invalid_redirect_uri';
+    if (p.response_type !== 'code' || p.code_challenge_method !== 'S256' || !p.code_challenge) return 'invalid_request';
+    return null;
+  };
 
   const find = (id: string) => db.find((e) => e.site.id === id);
 
@@ -203,6 +221,29 @@ export function createMockServer(opts: MockServerOptions = {}) {
       const { secretKey: _omit, ...stored } = site;
       db = [...db, { site: stored, draft: { config: starterConfig(), updatedAt: site.createdAt }, revisions: [], records: [], gen: null }];
       return json(201, site);
+    }
+
+    // OAuth consent + connected apps
+    if (path === '/oauth/authorize-info' && method === 'GET') {
+      const err = oauthCheck(Object.fromEntries(url.searchParams));
+      if (err) return fail(400, err, 'Invalid authorization request');
+      return json(200, { clientName: 'Claude', redirectHost: new URL(url.searchParams.get('redirect_uri')!).host, adminEmail: user.email });
+    }
+    if (path === '/oauth/authorize' && method === 'POST') {
+      const err = oauthCheck(body ?? {});
+      if (err) return fail(400, err, 'Invalid authorization request');
+      const target = new URL(body.redirect_uri);
+      if (body.decision === 'allow') target.searchParams.set('code', 'mock_code');
+      else target.searchParams.set('error', 'access_denied');
+      if (body.state) target.searchParams.set('state', body.state);
+      return json(200, { redirectTo: target.toString() });
+    }
+    if (path === '/oauth/tokens' && method === 'GET') return json(200, apps);
+    const tk = /^\/oauth\/tokens\/([^/]+)$/.exec(path);
+    if (tk && method === 'DELETE') {
+      if (!apps.some((a) => a.id === tk[1])) return fail(404, 'not_found', 'Token not found');
+      apps = apps.filter((a) => a.id !== tk[1]);
+      return new Response(null, { status: 204 });
     }
 
     // Service catalog and legal templates

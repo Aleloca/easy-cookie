@@ -115,6 +115,67 @@ describe('legal documents', () => {
   });
 });
 
+describe('OAuth consent and connected apps', () => {
+  const qs = (o: Record<string, string> = {}) =>
+    new URLSearchParams({
+      client_id: 'mock_client',
+      redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+      response_type: 'code',
+      code_challenge: 'c'.repeat(43),
+      code_challenge_method: 'S256',
+      state: 'xyz',
+      ...o,
+    }).toString();
+
+  it('shows the client and the redirect host, and Allow calls the POST', async () => {
+    const transport = createMockServer({ latency: 0, scenario: null, loggedIn: true });
+    const spy = vi.fn(transport);
+    setTransport(spy);
+    const hrefSet = vi.fn();
+    const orig = window.location;
+    Object.defineProperty(window, 'location', { value: { ...orig, set href(v: string) { hrefSet(v); } }, configurable: true });
+    render(
+      <I18nProvider lang="it">
+        <MemoryRouter initialEntries={[`/oauth/authorize?${qs()}`]}>
+          <App />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(await screen.findByText(/Consentire a Claude \(reindirizza a claude\.ai\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Consenti' }));
+    await waitFor(() => expect(hrefSet).toHaveBeenCalled());
+    expect(hrefSet.mock.calls[0][0]).toContain('code=mock_code');
+    expect(hrefSet.mock.calls[0][0]).toContain('state=xyz');
+    expect(spy.mock.calls.some(([u, i]) => String(u).endsWith('/oauth/authorize') && i?.method === 'POST')).toBe(true);
+    Object.defineProperty(window, 'location', { value: orig, configurable: true });
+  });
+
+  it('shows an error and no Allow button for an invalid redirect_uri', async () => {
+    mount(`/oauth/authorize?${qs({ redirect_uri: 'https://evil.example/cb' })}`);
+    expect(await screen.findByText(/Richiesta di autorizzazione non valida/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Consenti' })).toBeNull();
+  });
+
+  it('lists connected apps and Revoke calls DELETE after confirming', async () => {
+    const transport = createMockServer({ latency: 0, scenario: null, loggedIn: true });
+    const spy = vi.fn(transport);
+    setTransport(spy);
+    render(
+      <I18nProvider lang="it">
+        <MemoryRouter initialEntries={['/connected-apps']}>
+          <App />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(await screen.findByText('Claude', { selector: 'td' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Revoca l’accesso di Claude/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revoca accesso' }));
+    await waitFor(() => expect(spy.mock.calls.some(([u, i]) => String(u).endsWith('/oauth/tokens/tok_1') && i?.method === 'DELETE')).toBe(true));
+    expect(await screen.findByText('Nessuna app collegata')).toBeTruthy();
+  });
+});
+
 describe('useAutosave', () => {
   it('debounces saves and reports status', async () => {
     vi.useFakeTimers();
