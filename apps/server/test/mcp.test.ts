@@ -1,4 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { notFound } from '../src/lib/errors.js';
+import { fail } from '../src/mcp/context.js';
 import { revokeTokenById } from '../src/oauth/store.js';
 import { makeApp, mcpClient, oauthToken, prisma, resetDb } from './helpers.js';
 
@@ -82,5 +84,24 @@ describe('/mcp', () => {
     const res = await post(app, { Authorization: `Bearer ${token}` });
     expect(res.status).toBe(401);
     expect(res.headers.get('www-authenticate')).toContain('resource_metadata=');
+  });
+});
+
+describe('fail()', () => {
+  it('maps ApiError to its JSON', () => {
+    const res = fail(notFound('Site not found'));
+    expect(res.isError).toBe(true);
+    expect(JSON.parse((res.content[0] as { text: string }).text).error.code).toBe('not_found');
+  });
+
+  it('hides internals of unexpected errors', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = fail(new Error('secret db detail'));
+    const text = (res.content[0] as { text: string }).text;
+    expect(res.isError).toBe(true);
+    expect(JSON.parse(text).error.code).toBe('internal');
+    expect(text).not.toContain('secret db detail');
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

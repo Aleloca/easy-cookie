@@ -16,10 +16,17 @@ export function ok(data: unknown): CallToolResult {
   return { content: [{ type: 'text', text: JSON.stringify(data) }] };
 }
 
-/** Maps ApiError to an MCP tool error carrying the usual error JSON; anything else is rethrown. */
+/**
+ * Maps ApiError to an MCP tool error carrying the usual error JSON. Anything else is logged and
+ * reported as a generic internal error, so internals (e.g. Prisma messages) never reach the client.
+ */
 export function fail(err: unknown): CallToolResult {
   if (err instanceof ApiError) return { isError: true, content: [{ type: 'text', text: JSON.stringify(err.toJSON()) }] };
-  throw err;
+  console.error(err);
+  return {
+    isError: true,
+    content: [{ type: 'text', text: JSON.stringify({ error: { code: 'internal', message: 'Internal server error' } }) }],
+  };
 }
 
 export async function loadSiteOrFail(ctx: ToolContext, siteId: string): Promise<Site> {
