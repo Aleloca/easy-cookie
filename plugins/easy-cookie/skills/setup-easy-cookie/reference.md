@@ -27,16 +27,40 @@ Use the catalog result's category and id for `data-category` and `data-service`.
 <a href="#" data-ec-open-preferences>Cookie preferences</a>
 ```
 
+## Inline and next/script trackers
+
+Inline script, blocked until consent (the core runtime copies the body into a fresh script when the category or service is granted; `data-src` is optional):
+
+```html
+<script type="text/plain" data-category="marketing" data-service="meta-pixel">
+  !function(f,b,e,v,n,t,s){/* Meta Pixel body */}(window,document,'script');
+  fbq('init', 'XXXX'); fbq('track', 'PageView');
+</script>
+```
+
+In Next, a `next/script` `<Script>` (inline or `src`) starts on its own. The docs do not state that `type`/`data-*` pass through it, so replace it with a plain script in the layout:
+
+```tsx
+<script type="text/plain" data-category="measurement" data-service="ga4"
+  data-src="https://www.googletagmanager.com/gtag/js?id=G-XXXX" />
+<script type="text/plain" data-category="measurement" data-service="ga4"
+  dangerouslySetInnerHTML={{ __html: "window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','G-XXXX');" }} />
+```
+
+Or use GTM, the pattern in packages/next/README.md: `<EasyCookieHeadRemote>` first, then the GTM `<Script>` (GTM is the consent-aware loader and is not blocked). GA4/Ads/Meta tags live in GTM with a Custom Event trigger on `easy_cookie_update`. Do not also add gtag directly for the same tag.
+
 ## Next.js layout shape
+
+Use the same variable names the project already has; otherwise these (from packages/next/README.md):
 
 ```tsx
 <html><head>
   <EasyCookieHeadRemote
-    endpoint={process.env.NEXT_PUBLIC_EASY_COOKIE_ENDPOINT!}
-    siteKey={process.env.NEXT_PUBLIC_EASY_COOKIE_KEY!} />
+    endpoint={process.env.NEXT_PUBLIC_CONSENT_ENDPOINT!}
+    siteKey={process.env.NEXT_PUBLIC_CONSENT_SITE_KEY!} />
   {/* GTM / gtag after this */}
 </head><body>
-  <EasyCookieProvider remote={{ endpoint: process.env.NEXT_PUBLIC_EASY_COOKIE_ENDPOINT!, siteKey: process.env.NEXT_PUBLIC_EASY_COOKIE_KEY! }}>{children}</EasyCookieProvider>
+  <EasyCookieProvider remote={{ endpoint: process.env.NEXT_PUBLIC_CONSENT_ENDPOINT!, siteKey: process.env.NEXT_PUBLIC_CONSENT_SITE_KEY! }}>{children}</EasyCookieProvider>
 </body></html>
 ```
 

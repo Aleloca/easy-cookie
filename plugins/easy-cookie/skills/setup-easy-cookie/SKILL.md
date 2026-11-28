@@ -61,10 +61,15 @@ Ask for, or infer from the repo and confirm: the production domain and the banne
 ### 8. Wire the project
 Call `get_integration` and use its snippets for this site instead of inventing code. Then:
 - Install the package (`@easy-cookie/next` or `@easy-cookie/react`) with the project's package manager, or add the script tag (HTML).
-- **Next.js:** `<EasyCookieHeadRemote>` inside `<head>` in `app/layout.tsx`, before any GTM/gtag, and the body wrapped in `<EasyCookieProvider remote={{ endpoint, siteKey }}>`. Public key in `NEXT_PUBLIC_EASY_COOKIE_KEY`, server URL in `NEXT_PUBLIC_EASY_COOKIE_ENDPOINT` (also in `.env.example` if present).
+- **Next.js:** `<EasyCookieHeadRemote>` inside `<head>` in `app/layout.tsx`, before any GTM/gtag, and the body wrapped in `<EasyCookieProvider remote={{ endpoint, siteKey }}>`. Public key in `NEXT_PUBLIC_CONSENT_SITE_KEY`, server URL in `NEXT_PUBLIC_CONSENT_ENDPOINT` (also in `.env.example` if present). If the project already has equivalent variables, reuse them.
 - **React / HTML:** follow the `get_integration` snippet; the head script goes before any tracker.
-- **Blocking:** each tracker `<script>` becomes `type="text/plain" data-category="..." data-service="..."` (external scripts use `data-src`), each `<iframe src>` becomes `data-src` with `data-category` and `data-service`. Take category and service from the catalog entry.
-- Add a "cookie preferences" link (`<a href="#" data-ec-open-preferences>` or the framework component) and links to the published policies, using the hosted URLs from `get_integration`. In Next you may instead render the pages with `getLegalDocument()` from `@easy-cookie/next/server`.
+- **Blocking** (nothing that sets cookies may run before consent; take category and service from the catalog entry):
+  - External `<script src>`: `type="text/plain" data-category="..." data-service="..." data-src="<url>"`. `<iframe src>`: `data-src` plus `data-category` and `data-service`.
+  - Inline tracker scripts (gtag, fbq, ...): keep the body, add `type="text/plain" data-category data-service` to the `<script>`; the runtime runs the body once the category or service is granted.
+  - **GTM:** the head component goes before GTM. Tags inside GTM are gated by Consent Mode, and GA4/Ads/Meta tags need a Custom Event trigger on `easy_cookie_update`. GA4 loaded through GTM needs no blocking of its own; only block a gtag/GA4 script added directly in the code.
+  - **`next/script`:** the docs do not promise that `type="text/plain"` or `data-*` pass through it. Never leave a tracker `<Script>` running unguarded: convert it to a plain `<script type="text/plain" ...>` or move it into GTM. Examples in [reference.md](reference.md).
+  - Afterwards grep again: no tracker may remain without `type="text/plain"`, `data-src` or GTM gating.
+- Put the "cookie preferences" link (`<a href="#" data-ec-open-preferences>` or the framework component) and the cookie, privacy and terms policy links where every page has them, usually the site footer or root layout. Use the hosted URLs from `get_integration`. In Next you may instead render the pages with `getLegalDocument()` from `@easy-cookie/next/server`.
 - If the project has its own policy pages, ask: replace their content with the easy-cookie document, or redirect to it.
 
 ### 9. Verify
