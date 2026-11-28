@@ -63,6 +63,7 @@ export function LegalPublishDialog({
       if (err instanceof ApiError && err.code === 'version_exists') setFieldError(t.legal.versionExists);
       else if (err instanceof ApiError && err.code === 'invalid_version') setFieldError(t.legal.versionInvalid);
       else if (err instanceof ApiError && err.code === 'empty_document') setError(t.legal.emptyDocument);
+      else if (err instanceof ApiError && err.code === 'placeholders_left') setError(t.legal.placeholdersLeft);
       else setError(errorMessage(err, t));
     } finally {
       setBusy(false);

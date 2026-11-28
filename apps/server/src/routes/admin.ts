@@ -10,6 +10,8 @@ import { randomToken, safeEqual, verifyPassword } from '../lib/crypto.js';
 import { ApiError, badRequest, forbidden, notFound, unauthorized } from '../lib/errors.js';
 import { clientIp } from '../lib/http.js';
 import { isObject, isoDate } from '../lib/util.js';
+import { redirectMatches } from '../oauth/redirects.js';
+import { createAuthCode, listActiveTokens, revokeTokenById } from '../oauth/store.js';
 import {
   csvHeader,
   csvRow,
@@ -24,6 +26,7 @@ import {
   publishRevision,
   rotateSecret,
   createSite,
+  listRevisions,
   serializeRevision,
   serializeSite,
   totals30d,
@@ -31,10 +34,9 @@ import {
 import {
   documentDetail,
   ensureDocument,
-  ensureDocuments,
+  legalSummaries,
   parseContent,
   publishDocument,
-  serializeSummary,
   siteDefaultLanguage,
 } from '../services/legal.js';
 import { siteStats } from '../services/stats.js';
@@ -198,20 +200,7 @@ export function adminRoutes(deps: AppDeps) {
 
   app.get('/sites/:id/revisions', async (c) => {
     const site = await loadSite(c);
-    const [versions, counts] = await Promise.all([
-      prisma.policyVersion.findMany({ where: { siteId: site.id }, orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }] }),
-      prisma.consentRecord.groupBy({ by: ['revision'], where: { siteId: site.id }, _count: { _all: true } }),
-    ]);
-    const byRev = new Map(counts.map((r) => [r.revision, r._count._all]));
-    return c.json(
-      versions.map((v) => ({
-        revision: v.revision,
-        note: v.note,
-        publishedAt: v.publishedAt.toISOString(),
-        publishedBy: v.publishedBy,
-        recordCount: byRev.get(v.revision) ?? 0,
-      })),
-    );
+    return c.json(await listRevisions(prisma, site.id));
   });
 
   app.post('/sites/:id/revisions', async (c) => {
@@ -299,11 +288,7 @@ export function adminRoutes(deps: AppDeps) {
 
   app.get('/sites/:id/legal', async (c) => {
     const site = await loadSite(c);
-    const docs = await ensureDocuments(prisma, site);
-    const published = await prisma.legalDocumentVersion.findMany({
-      where: { OR: docs.filter((d) => d.publishedVersion).map((d) => ({ documentId: d.id, version: d.publishedVersion! })) },
-    });
-    return c.json(docs.map((d) => serializeSummary(d, site, published.find((v) => v.documentId === d.id) ?? null)));
+    return c.json(await legalSummaries(prisma, site));
   });
 
   app.get('/sites/:id/legal/:kind', async (c) => {
@@ -363,6 +348,73 @@ export function adminRoutes(deps: AppDeps) {
       site: { name: site.name, domain: site.domain },
     });
     return c.json({ title: r.title, html: r.html, lang: r.lang });
+  });
+
+  // ---- OAuth consent + connected apps ---------------------------------------
+
+  const str = (v: unknown) => (typeof v === 'string' ? v : '');
+  const oauthError = (code: string, message: string) => new ApiError(400, code, message);
+
+  /** Validates authorize params. Throws 400 before anything can be redirected. */
+  const validateAuthorize = async (p: Record<string, unknown>) => {
+    const client = str(p.client_id)
+      ? await prisma.oAuthClient.findUnique({ where: { clientId: str(p.client_id) } })
+      : null;
+    if (!client) throw oauthError('invalid_client', 'Unknown client');
+    const redirectUri = str(p.redirect_uri);
+    if (!redirectUri || !redirectMatches(client.redirectUris, redirectUri))
+      throw oauthError('invalid_redirect_uri', 'redirect_uri is not registered for this client');
+    let redirectHost: string;
+    try {
+      redirectHost = new URL(redirectUri).host;
+    } catch {
+      throw oauthError('invalid_redirect_uri', 'redirect_uri is not a valid URL');
+    }
+    if (str(p.response_type) !== 'code') throw oauthError('invalid_request', 'response_type must be code');
+    const challenge = str(p.code_challenge);
+    if (!/^[A-Za-z0-9_-]{43,128}$/.test(challenge))
+      throw oauthError('invalid_request', 'code_challenge must be 43-128 base64url characters');
+    if (str(p.code_challenge_method) !== 'S256')
+      throw oauthError('invalid_request', 'code_challenge_method must be S256');
+    if (p.scope !== undefined && p.scope !== '' && p.scope !== 'easy-cookie')
+      throw oauthError('invalid_request', 'Unsupported scope');
+    return { client, redirectUri, redirectHost, challenge, state: str(p.state) };
+  };
+
+  app.get('/oauth/authorize-info', async (c) => {
+    const v = await validateAuthorize(c.req.query());
+    return c.json({ clientName: v.client.name, redirectHost: v.redirectHost, adminEmail: c.get('admin').email });
+  });
+
+  app.post('/oauth/authorize', async (c) => {
+    const body = await jsonBody(c);
+    const v = await validateAuthorize(body);
+    if (body.decision !== 'allow' && body.decision !== 'deny')
+      throw oauthError('invalid_request', "decision must be 'allow' or 'deny'");
+    const target = new URL(v.redirectUri);
+    if (body.decision === 'allow') {
+      target.searchParams.set(
+        'code',
+        await createAuthCode(prisma, {
+          clientId: v.client.clientId,
+          userId: c.get('admin').id,
+          redirectUri: v.redirectUri,
+          codeChallenge: v.challenge,
+          scope: 'easy-cookie',
+        }),
+      );
+    } else {
+      target.searchParams.set('error', 'access_denied');
+    }
+    if (v.state) target.searchParams.set('state', v.state);
+    return c.json({ redirectTo: target.toString() });
+  });
+
+  app.get('/oauth/tokens', async (c) => c.json(await listActiveTokens(prisma)));
+
+  app.delete('/oauth/tokens/:id', async (c) => {
+    if (!(await revokeTokenById(prisma, c.req.param('id')))) throw notFound('Token not found');
+    return c.body(null, 204);
   });
 
   app.all('*', () => {

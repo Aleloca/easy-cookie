@@ -1,9 +1,13 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { PrismaClient } from '@prisma/client';
 import { createApp } from '../src/app.js';
 import type { ServerConfig } from '../src/env.js';
+import { createAuthCode, exchangeCode, registerClient } from '../src/oauth/store.js';
 import { createAdmin } from '../src/services/admins.js';
 
 export const prisma = new PrismaClient();
@@ -36,6 +40,7 @@ export function makeApp(overrides: Partial<ServerConfig> = {}) {
     publicUrl: 'https://consent.test',
     trustProxy: true,
     rateLimitPerMinute: 60,
+    mcpAllowedRedirects: [],
     ...fixtureDirs(),
     ...overrides,
   };
@@ -44,7 +49,7 @@ export function makeApp(overrides: Partial<ServerConfig> = {}) {
 
 export async function resetDb() {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE "LegalDocumentVersion", "LegalDocument", "ConsentRecord", "PolicyVersion", "Site", "AdminSession", "AdminUser" RESTART IDENTITY CASCADE',
+    'TRUNCATE "LegalDocumentVersion", "LegalDocument", "ConsentRecord", "PolicyVersion", "Site", "AdminSession", "OAuthToken", "OAuthAuthorizationCode", "OAuthClient", "AdminUser" RESTART IDENTITY CASCADE',
   );
 }
 
@@ -128,4 +133,33 @@ export function postConsent(
   if (opts.ua) headers['User-Agent'] = opts.ua;
   const url = opts.viaQuery ? `/v1/consents?key=${key}` : '/v1/consents';
   return app.request(url, { method: 'POST', headers, body: JSON.stringify(body) });
+}
+
+/** Full OAuth dance minus the browser: registers a client, creates the admin and returns an access token. */
+export async function oauthToken(_app?: App): Promise<string> {
+  const admin = await createAdmin(prisma, ADMIN.email, ADMIN.password).catch(() => null)
+    ?? (await prisma.adminUser.findUniqueOrThrow({ where: { email: ADMIN.email } }));
+  const redirectUri = 'http://localhost:3000/callback';
+  const client = await registerClient(prisma, { name: 'Test client', redirectUris: [redirectUri] });
+  const verifier = 'v'.repeat(64);
+  const code = await createAuthCode(prisma, {
+    clientId: client.clientId,
+    userId: admin.id,
+    redirectUri,
+    codeChallenge: createHash('sha256').update(verifier).digest('base64url'),
+    scope: 'easy-cookie',
+  });
+  const pair = await exchangeCode(prisma, { code, clientId: client.clientId, redirectUri, codeVerifier: verifier });
+  return pair.accessToken;
+}
+
+/** MCP SDK client wired to the in-process app. */
+export async function mcpClient(app: App, token: string): Promise<Client> {
+  const transport = new StreamableHTTPClientTransport(new URL('https://consent.test/mcp'), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    fetch: ((url: any, init: any) => app.request(url, init)) as typeof fetch,
+  });
+  const client = new Client({ name: 'test', version: '0.0.0' });
+  await client.connect(transport);
+  return client;
 }

@@ -102,6 +102,9 @@ function ConsoleNav({ sites }: { sites?: Site[] }) {
           {t.nav.library}
         </NavLink>
       </li>
+      <li>
+        <NavLink to="/connected-apps">{t.nav.connectedApps}</NavLink>
+      </li>
     </ul>
   );
 }

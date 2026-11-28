@@ -58,6 +58,7 @@ easy-cookie follows the Italian Garante's 2021 cookie guidelines and the EDPB co
   - React hooks and components.
   - Next.js App Router helpers: Consent Mode in `<head>`, and server-side consent checks, e.g. to gate GA4 Measurement Protocol calls.
   - A PostHog adapter: cookieless until consent, opt-in without a reload, session replay.
+- **Use it from Claude.** The server has a remote MCP endpoint (`/mcp`, OAuth login) for claude.ai, Claude Desktop and Claude Code, and a Claude Code plugin that sets up cookie consent in a project. Publishing needs your confirmation, secret keys never appear in the chat, and consent records are summarised.
 - **Import** historical proofs from a home-made consent log.
 
 ## Packages
@@ -69,6 +70,7 @@ easy-cookie follows the Italian Garante's 2021 cookie guidelines and the EDPB co
 | [`@easy-cookie/next`](packages/next) | `<EasyCookieHead>` / `<EasyCookieHeadRemote>`, `getServerConsent()`, `getRemoteConfig()`, `getLegalDocument()` |
 | [`@easy-cookie/policy`](packages/policy) | Cookie policy tables and legal documents rendering (HTML / Markdown / React), legal stylesheet |
 | [`@easy-cookie/posthog`](packages/posthog) | `posthogInitOptions()` and `connectPostHog()`: cookieless until consent, no reload on opt-in |
+| [`plugins/easy-cookie`](plugins/easy-cookie) | Claude Code plugin: connects to your server's MCP endpoint and adds the `setup-easy-cookie` skill |
 | [`apps/server`](apps/server) | Consent server (Hono + Postgres): register, hosted configs and revisions, legal documents, `embed.js`, CLI |
 | [`apps/console`](apps/console) | Admin console, served by the server under `/admin` |
 | [`apps/site`](apps/site) | Project website and documentation |

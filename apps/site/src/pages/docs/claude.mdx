@@ -1,0 +1,136 @@
+---
+layout: ../../layouts/DocsLayout.astro
+title: Use with Claude
+description: Connect your easy-cookie server to claude.ai, Claude Desktop or Claude Code. What Claude can do, what stays in the console, publishing confirmations, privacy of consent records and revoking access.
+---
+
+Your consent server has a built-in [MCP](https://modelcontextprotocol.io) endpoint at `/mcp`. Once Claude is connected you can ask it about your sites, change banner configuration and legal documents, and set up cookie consent in a project, without opening the [console](/docs/console/).
+
+Claude signs in as one of your console admins, with the rights of that admin. Secret keys never appear in the chat, Claude is instructed to ask for your yes before publishing (and the server refuses to publish anything that was not previewed first), and the console-only actions stay in the console.
+
+## Requirements
+
+- **`PUBLIC_URL` must be set** on the server (see [Self-hosting](/docs/self-hosting/)). Without it, `/mcp` and the OAuth endpoints answer `503 mcp_unavailable`.
+- **claude.ai and Claude Desktop** reach the server from Anthropic's cloud, so it must be on the public internet over HTTPS.
+- **Claude Code** runs on your machine, so a server on `localhost` works too.
+- **Set `PUBLIC_URL` to the public HTTPS URL.** The Docker Compose default is `http://localhost:8787`, which claude.ai cannot reach.
+- **Pending previews live in the server's memory.** A restart, or running several replicas, invalidates them. The publish then fails safely with `confirmation_required`; ask Claude to preview again.
+- **`MCP_ALLOWED_REDIRECTS` entries are http(s) URL prefixes.** Custom-scheme redirects are not supported.
+- You need a console admin account (`ADMIN_EMAIL` and `ADMIN_PASSWORD` on first boot).
+
+## Connect from claude.ai or Claude Desktop
+
+1. Open **Settings → Connectors → Add custom connector**.
+2. Enter the URL `https://<your server>/mcp`, for example `https://consent.example.com/mcp`.
+3. Claude opens your server's sign-in page. Sign in with your console admin account.
+4. A consent screen asks whether to allow the app to manage easy-cookie as you, and shows the host Claude will return to. Choose **Allow**.
+
+The login uses OAuth 2.1 with PKCE: Claude registers itself and never sees your password. The server only accepts redirects to Claude's own callbacks (`claude.ai` and `claude.com`) and to `localhost`. To allow another MCP client, add its redirect URL to `MCP_ALLOWED_REDIRECTS` (see [Self-hosting](/docs/self-hosting/)).
+
+## Connect from Claude Code
+
+Install the plugin from this repository. It adds the connection and the [setup skill](#set-up-a-project):
+
+```
+/plugin marketplace add Aleloca/easy-cookie
+/plugin install easy-cookie@easy-cookie
+```
+
+Claude Code asks for your server URL, for example `https://consent.example.com`, with no trailing slash. Then run `/mcp`, pick `easy-cookie` and sign in in the browser.
+
+To connect without the plugin:
+
+```sh
+claude mcp add --transport http easy-cookie https://consent.example.com/mcp
+```
+
+## What Claude can do
+
+**Read**
+
+| Tool | What it returns |
+|---|---|
+| `whoami` | The admin account the connection runs as |
+| `list_sites`, `get_site` | Sites, public key, origins, published revision. Never the secret key. |
+| `get_draft` | The draft config and its validation issues |
+| `list_revisions`, `get_revision` | Published revisions |
+| `get_site_stats` | Consent totals by method and by day, for the last 1 to 365 days |
+| `search_catalog`, `get_catalog_service` | The [service library](/docs/service-library/) |
+| `list_legal_documents`, `get_legal_document` | Draft and published [legal documents](/docs/legal-documents/) |
+| `get_integration` | Public key, `embed.js`, `head.js` and `config.json` URLs, snippets for Next.js, React and plain HTML, hosted policy page URLs |
+| `list_consents`, `get_consent_record` | A privacy-limited view of the [consent register](/docs/consent-register/) (see [Consent records in chat](#consent-records-in-chat)) |
+
+**Edit drafts.** These change drafts and site fields. Nothing reaches your visitors.
+
+| Tool | What it does |
+|---|---|
+| `create_site` | Creates a site and returns its public key |
+| `update_site` | Name, domain, origins, retention |
+| `update_draft` | Replaces the whole draft config and returns the validation issues |
+| `patch_draft` | Small edits: add a catalog service, remove a service, set a banner text. All or nothing. |
+| `update_legal_draft` | The Markdown of a legal document, per language |
+
+**Publish, with confirmation.** These reach visitors. See [Publishing confirmations](#publishing-confirmations).
+
+| Tool | What it does |
+|---|---|
+| `preview_publish_revision`, `publish_revision` | Publish the draft as a new revision |
+| `preview_publish_legal_document`, `publish_legal_document` | Publish a legal document |
+
+Claude also gets a `setup_project` prompt: a guided setup for a site, for clients that cannot read your project files.
+
+## What Claude cannot do
+
+These stay in the console, because they are irreversible or would put sensitive data in the chat:
+
+- delete a site;
+- erase a subject (GDPR art. 17);
+- rotate a secret key, since the new key would appear in the chat;
+- import records;
+- export the register as CSV.
+
+`create_site` drops the secret key from its answer. If you need one, rotate it in the console.
+
+## Publishing confirmations
+
+Publishing a revision asks every visitor for consent again, so publishing is a two-step flow.
+
+1. Claude calls the preview tool. It returns a summary and a `confirmToken`. For a revision the summary is the diff against the published one (services and categories added, removed or changed), the revision id that will be used and a warning that every visitor will be asked again. For a legal document it lists the kind, the languages, the version and any placeholders left.
+2. Claude is instructed to show you the summary and ask for a yes.
+3. Only then it calls the publish tool with the token.
+
+What the server enforces: a publish needs a fresh preview of this exact draft. The token is single-use, valid for 10 minutes, and goes stale if the draft changes or another publish happens in between (the publish is then refused with `preview_stale` and Claude has to preview again). What the server cannot verify is that a human said yes: the token goes back through Claude, so asking you is Claude's instruction, not a server guarantee.
+
+Keep per-call tool approval on for `publish_revision` and `publish_legal_document` in claude.ai, Claude Desktop and Claude Code, and never choose "always allow" for them. That approval prompt is your real confirmation.
+
+A legal preview with a `[[placeholder]]` left in any language returns no token, and such a document cannot be published. This applies to the console as well.
+
+## Consent records in chat
+
+Consent records are personal data, so Claude gets a limited view of them:
+
+- `get_site_stats` answers questions about numbers, and Claude is told to prefer it.
+- `list_consents` filters by date range, revision, method and category, and returns counts plus at most 50 records. Each record has only its record id, date, revision, method, and accepted categories and services.
+- It never returns `consentId`, `subjectId`, `pageUrl`, `userAgent` or `ipHash`, and it cannot search for a person.
+- `get_consent_record` shows one full record, looked up by record id only, when you ask to see a proof.
+
+## Revoking access
+
+In the console, open **Connected apps**. It lists every authorized app with the admin, the connection date and the last use. **Revoke** cuts the access immediately: the next call from that app is refused.
+
+Tokens also expire on their own. An access token lasts 1 hour. A refresh token lasts 30 days from its last use, and is replaced every time it is used.
+
+## Set up a project
+
+The plugin's `setup-easy-cookie` skill sets up cookie consent in the project you have open. Ask Claude "set up cookie consent with easy-cookie". It:
+
+1. checks the connection;
+2. detects Next.js, React or plain HTML;
+3. scans the source for trackers (GA4, GTM, Meta Pixel, PostHog, Hotjar, video embeds, Stripe, reCAPTCHA, Intercom…) and maps them to the service library;
+4. creates the site, adds the services and fixes the validation issues;
+5. publishes, after you confirm;
+6. prepares the cookie policy, privacy policy and terms, from your existing pages or from the server's templates, and publishes them after you confirm. They are drafts written for you: have a professional review them;
+7. wires the project: package or script tag, blocked trackers, a preferences link and policy links;
+8. runs the build and lists what to check in the browser.
+
+In claude.ai and Claude Desktop, use the `setup_project` prompt instead. Claude asks which services the site uses and gives you the snippet to paste.

@@ -51,11 +51,39 @@ const it = {
     main: 'Sezioni del sito',
     legal: 'Documenti legali',
     library: 'Libreria servizi',
+    connectedApps: 'App collegate',
     consoleNav: 'Console',
     yourSites: 'I tuoi siti',
     account: 'Account',
     draftOnly: 'solo bozza',
     noSites: 'Nessun sito ancora.',
+  },
+  oauth: {
+    title: 'Collega un’app',
+    // Rendered with the client, host and admin in <strong>: [before, afterClient, afterHost, afterAdmin].
+    question: ['Consentire a ', ' (reindirizza a ', ') di gestire easy-cookie come ', '?'] as string[],
+    scopeNote: 'L’app potrà leggere e modificare i tuoi siti, leggere i registri dei consensi e pubblicare revisioni del banner e documenti legali. Puoi revocare l’accesso in qualsiasi momento da «App collegate».',
+    allow: 'Consenti',
+    deny: 'Nega',
+    invalid: 'Richiesta di autorizzazione non valida. Non è stato concesso nulla: torna all’app e riprova.',
+    loadError: 'Non è stato possibile verificare la richiesta. Riprova.',
+  },
+  connectedApps: {
+    title: 'App collegate',
+    lead: 'App esterne (come Claude) autorizzate a gestire easy-cookie al tuo posto.',
+    emptyTitle: 'Nessuna app collegata',
+    emptyLead: 'Quando autorizzi un’app, la trovi qui e puoi revocarne l’accesso.',
+    colClient: 'App',
+    colAdmin: 'Amministratore',
+    colCreated: 'Collegata il',
+    colLastUsed: 'Ultimo uso',
+    colActions: 'Azioni',
+    never: 'mai',
+    revoke: 'Revoca',
+    revokeLabel: (client: string) => `Revoca l’accesso di ${client}`,
+    confirmTitle: 'Revocare l’accesso?',
+    confirmLead: (client: string) => `${client} non potrà più gestire easy-cookie. Per ricollegarla servirà una nuova autorizzazione.`,
+    confirm: 'Revoca accesso',
   },
   login: {
     title: 'Accedi alla console',
@@ -572,12 +600,13 @@ const it = {
     notePlaceholder: 'Cosa cambia, ad esempio: aggiornati i tempi di conservazione',
     publishWarn: (n: number) =>
       n === 1
-        ? 'Resta 1 campo da compilare: verrà pubblicato così com’è, evidenziato.'
-        : `Restano ${n} campi da compilare: verranno pubblicati così come sono, evidenziati.`,
+        ? 'Resta 1 campo da compilare: compilalo prima di pubblicare.'
+        : `Restano ${n} campi da compilare: compilali prima di pubblicare.`,
     publishConfirm: 'Timbra e pubblica',
     publishing: 'Pubblicazione…',
     versionExists: 'Esiste già una versione con questo ID. Scegline un altro.',
     versionInvalid: 'Usa da 1 a 64 caratteri tra lettere, numeri, punto, trattino e trattino basso.',
+    placeholdersLeft: 'Ci sono ancora [[campi]] da compilare, in almeno una lingua. Compilali prima di pubblicare.',
     emptyDocument: 'Il documento è vuoto: scrivi il testo in almeno una lingua.',
     published: (v: string) => `Versione ${v} pubblicata: è quella che vedono i visitatori.`,
     // versions

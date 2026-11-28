@@ -23,6 +23,8 @@ export interface ServerConfig {
   trustProxy: boolean;
   /** Consent records per minute per IP hash per site. */
   rateLimitPerMinute: number;
+  /** Extra redirect URI prefixes OAuth clients may register (MCP_ALLOWED_REDIRECTS, comma-separated). */
+  mcpAllowedRedirects: string[];
 }
 
 /** Load `.env` from the working directory when present (never overrides real env vars). */
@@ -49,5 +51,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     consoleDir: resolve(APP_ROOT, env.CONSOLE_DIR ?? '../console/dist'),
     trustProxy: truthy(env.TRUST_PROXY),
     rateLimitPerMinute: Number(env.RATE_LIMIT_PER_MINUTE ?? 60),
+    mcpAllowedRedirects: (env.MCP_ALLOWED_REDIRECTS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
   };
 }

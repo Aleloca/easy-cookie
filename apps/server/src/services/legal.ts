@@ -85,6 +85,15 @@ export function serializeSummary(doc: LegalDocument, site: Site, published: Lega
   };
 }
 
+/** `GET /sites/:id/legal`: one summary per document kind. */
+export async function legalSummaries(prisma: PrismaClient, site: Site) {
+  const docs = await ensureDocuments(prisma, site);
+  const published = await prisma.legalDocumentVersion.findMany({
+    where: { OR: docs.filter((d) => d.publishedVersion).map((d) => ({ documentId: d.id, version: d.publishedVersion! })) },
+  });
+  return docs.map((d) => serializeSummary(d, site, published.find((v) => v.documentId === d.id) ?? null));
+}
+
 /** `GET /sites/:id/legal/:kind`. */
 export async function documentDetail(prisma: PrismaClient, doc: LegalDocument) {
   const versions = await prisma.legalDocumentVersion.findMany({
@@ -114,7 +123,7 @@ export function parseContent(value: unknown): LegalDocContent {
 }
 
 /** Next free default version for today: `YYYY-MM-DD`, then `-2`, `-3`… */
-async function defaultVersion(prisma: PrismaClient, documentId: string, now = new Date()): Promise<string> {
+export async function defaultVersion(prisma: PrismaClient, documentId: string, now = new Date()): Promise<string> {
   const base = isoDate(now);
   const taken = new Set(
     (await prisma.legalDocumentVersion.findMany({ where: { documentId, version: { startsWith: base } }, select: { version: true } })).map(
@@ -135,6 +144,8 @@ export async function publishDocument(
   const translations = Object.values(content.translations);
   if (!translations.length || translations.every((t) => !t.body?.trim()))
     throw new ApiError(422, 'empty_document', 'The document has no content to publish');
+  const left = countPlaceholders(content);
+  if (left > 0) throw new ApiError(422, 'placeholders_left', `Fill every [[placeholder]] before publishing (${left} left)`);
   if (opts.version !== undefined && !REVISION_RE.test(opts.version))
     throw badRequest('version: 1-64 characters, letters, digits, ".", "_" or "-"', 'invalid_version');
   if (opts.note !== undefined && opts.note !== null && (typeof opts.note !== 'string' || opts.note.length > 2000))

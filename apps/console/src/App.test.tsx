@@ -91,7 +91,7 @@ describe('legal documents', () => {
     expect(screen.getByText(/nel testo basta la riga \{\{cookie-table\}\}/)).toBeTruthy();
   });
 
-  it('edits the draft, counts placeholders live and warns before publishing', async () => {
+  it('edits the draft, counts placeholders live and blocks publishing until they are filled', async () => {
     mount('/sites/site_fua/legal/privacy');
     const body = (await screen.findByLabelText(/Testo in Markdown/, undefined, { timeout: 4000 })) as HTMLTextAreaElement;
     expect(screen.getByRole('heading', { name: /3 campi da compilare/ })).toBeTruthy();
@@ -103,6 +103,13 @@ describe('legal documents', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/Restano 4 campi da compilare/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Timbra e pubblica' }));
+    // The server refuses: the localized message shows in the dialog and nothing is published.
+    expect(await within(dialog).findByText(/Ci sono ancora \[\[campi\]\] da compilare/)).toBeTruthy();
+    expect(screen.queryByText(/pubblicata: è quella che vedono i visitatori/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Annulla' }));
+    fireEvent.change(body, { target: { value: body.value.replace(/\[\[[^\]]*\]\]/g, 'x') } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pubblica versione' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Timbra e pubblica' }));
     expect(await screen.findByText(/pubblicata: è quella che vedono i visitatori/)).toBeTruthy();
   });
 
@@ -112,6 +119,68 @@ describe('legal documents', () => {
     await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(btn);
     expect(await screen.findByText(/la bozza del banner ora rimanda a questa pagina/)).toBeTruthy();
+  });
+});
+
+describe('OAuth consent and connected apps', () => {
+  const qs = (o: Record<string, string> = {}) =>
+    new URLSearchParams({
+      client_id: 'mock_client',
+      redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+      response_type: 'code',
+      code_challenge: 'c'.repeat(43),
+      code_challenge_method: 'S256',
+      state: 'xyz',
+      ...o,
+    }).toString();
+
+  it('shows the client and the redirect host, and Allow calls the POST', async () => {
+    const transport = createMockServer({ latency: 0, scenario: null, loggedIn: true });
+    const spy = vi.fn(transport);
+    setTransport(spy);
+    const hrefSet = vi.fn();
+    const orig = window.location;
+    Object.defineProperty(window, 'location', { value: { ...orig, set href(v: string) { hrefSet(v); } }, configurable: true });
+    render(
+      <I18nProvider lang="it">
+        <MemoryRouter initialEntries={[`/oauth/authorize?${qs()}`]}>
+          <App />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    const strongs = (await screen.findAllByText((_, el) => el?.tagName === 'STRONG')).map((e) => e.textContent);
+    expect(strongs).toEqual(['Claude', 'claude.ai', 'admin@esempio.it']);
+    fireEvent.click(screen.getByRole('button', { name: 'Consenti' }));
+    await waitFor(() => expect(hrefSet).toHaveBeenCalled());
+    expect(hrefSet.mock.calls[0][0]).toContain('code=mock_code');
+    expect(hrefSet.mock.calls[0][0]).toContain('state=xyz');
+    expect(spy.mock.calls.some(([u, i]) => String(u).endsWith('/oauth/authorize') && i?.method === 'POST')).toBe(true);
+    Object.defineProperty(window, 'location', { value: orig, configurable: true });
+  });
+
+  it('shows an error and no Allow button for an invalid redirect_uri', async () => {
+    mount(`/oauth/authorize?${qs({ redirect_uri: 'https://evil.example/cb' })}`);
+    expect(await screen.findByText(/Richiesta di autorizzazione non valida/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Consenti' })).toBeNull();
+  });
+
+  it('lists connected apps and Revoke calls DELETE after confirming', async () => {
+    const transport = createMockServer({ latency: 0, scenario: null, loggedIn: true });
+    const spy = vi.fn(transport);
+    setTransport(spy);
+    render(
+      <I18nProvider lang="it">
+        <MemoryRouter initialEntries={['/connected-apps']}>
+          <App />
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    expect(await screen.findByText('Claude', { selector: 'td' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Revoca l’accesso di Claude/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Revoca accesso' }));
+    await waitFor(() => expect(spy.mock.calls.some(([u, i]) => String(u).endsWith('/oauth/tokens/tok_1') && i?.method === 'DELETE')).toBe(true));
+    expect(await screen.findByText('Nessuna app collegata')).toBeTruthy();
   });
 });
 

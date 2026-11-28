@@ -11,6 +11,15 @@
         ],
         "createdAt": "2026-11-13T10:53:00.617Z",
         "reason": "Claude: test fixture imitating FermoUnAttimo's own 'panna' brand background, not a design choice"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "roboto",
+        "files": [
+          "apps/site/public/static/easy-cookie.css"
+        ],
+        "createdAt": "2026-11-28T16:51:44.570Z",
+        "reason": "assistant triage: git-ignored build copy of the @easy-cookie/core banner stylesheet (system font fallback stack), produced by the site build; not a platform design choice"
       }
     ]
   }

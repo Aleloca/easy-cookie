@@ -1,0 +1,17 @@
+{
+  "name": "easy-cookie",
+  "description": "Connects Claude Code to your easy-cookie server over MCP and adds a skill that sets up cookie consent in a project",
+  "version": "0.1.0",
+  "author": { "name": "Aleloca" },
+  "license": "MIT",
+  "homepage": "https://aleloca.github.io/easy-cookie/docs/claude/",
+  "repository": "https://github.com/Aleloca/easy-cookie",
+  "userConfig": {
+    "serverUrl": {
+      "type": "string",
+      "title": "easy-cookie server URL",
+      "description": "Public URL of your easy-cookie server, with no trailing slash, for example https://consent.example.com",
+      "required": true
+    }
+  }
+}

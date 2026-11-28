@@ -32,13 +32,14 @@ For production, put the server behind a TLS reverse proxy (Caddy, nginx, Traefik
 |---|---|---|
 | `DATABASE_URL` | (required) | Postgres connection string |
 | `PORT` | `8787` | HTTP port |
-| `PUBLIC_URL` | derived from each request | Public base URL. It is written into `log.endpoint` of the delivered config and into the asset URLs of `embed.js`. |
+| `PUBLIC_URL` | derived from each request | Public base URL. It is written into `log.endpoint` of the delivered config and into the asset URLs of `embed.js`. **Required for MCP and OAuth** (`/mcp`, `/oauth/*`, `/.well-known/oauth-*`): without it they answer 503. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | Create the first admin on boot, only when no admin exists yet. The password needs at least 10 characters. |
 | `STATIC_DIR` | `../../packages/core/dist` | Built core assets (`easy-cookie.iife.js`, `easy-cookie.css`). Relative paths resolve from `apps/server`. Missing files return 404. |
 | `POLICY_DIR` | `../../packages/policy/dist` | Built `@easy-cookie/policy`. `/static/easy-cookie-legal.css` is served from `STATIC_DIR` when present there (the Docker image copies it in), otherwise from this directory. No other file is served from it. |
 | `CONSOLE_DIR` | `../console/dist` | Built console SPA. Unknown `/admin/*` paths fall back to `index.html`. |
 | `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For` / `X-Real-IP`. |
 | `RATE_LIMIT_PER_MINUTE` | `60` | Consent records per minute per IP hash per site. |
+| `MCP_ALLOWED_REDIRECTS` | none | Extra redirect URL prefixes that OAuth clients may register, comma-separated, for MCP clients other than Claude (see [Use with Claude](https://aleloca.github.io/easy-cookie/docs/claude/)). A prefix matches the same origin and the same path or a sub-path. Claude's callbacks and `localhost` are always allowed. |
 
 The server and the CLI read `.env` from the working directory, but real environment variables take precedence.
 

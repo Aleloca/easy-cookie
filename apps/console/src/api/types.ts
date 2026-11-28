@@ -200,6 +200,31 @@ export interface LegalVersion {
  * `<h1 class="ec-legal__title">` and marks placeholders with
  * `<mark class="ec-legal__todo">`. `title` has the `[[ ]]` brackets stripped.
  */
+export interface AuthorizeParams {
+  client_id: string;
+  redirect_uri: string;
+  response_type: string;
+  code_challenge: string;
+  code_challenge_method: string;
+  state?: string;
+  scope?: string;
+}
+
+export interface AuthorizeInfo {
+  clientName: string;
+  redirectHost: string;
+  adminEmail: string;
+}
+
+export interface ConnectedApp {
+  id: string;
+  clientName: string;
+  adminEmail: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string;
+}
+
 export interface RenderedLegal {
   title: string;
   html: string;

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "easy-cookie": {
+      "type": "http",
+      "url": "${user_config.serverUrl}/mcp"
+    }
+  }
+}

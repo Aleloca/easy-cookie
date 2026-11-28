@@ -1,6 +1,9 @@
 import { API_BASE, api, toQuery } from './client';
 import type {
+  AuthorizeInfo,
+  AuthorizeParams,
   CatalogEntry,
+  ConnectedApp,
   ConsentFilters,
   ConsentRecord,
   ConsentRecordDetail,
@@ -91,6 +94,14 @@ export const catalog = {
   reset: () => {
     catalogCache = null;
   },
+};
+
+export const oauth = {
+  authorizeInfo: (p: AuthorizeParams) => api.get<AuthorizeInfo>(`/oauth/authorize-info${toQuery({ ...p })}`),
+  authorize: (p: AuthorizeParams, decision: 'allow' | 'deny') =>
+    api.post<{ redirectTo: string }>('/oauth/authorize', { ...p, decision }),
+  tokens: () => api.get<ConnectedApp[]>('/oauth/tokens'),
+  revoke: (id: string) => api.del<void>(`/oauth/tokens/${encodeURIComponent(id)}`),
 };
 
 const l = (id: string, kind: LegalKind) => `${s(id)}/legal/${encodeURIComponent(kind)}`;

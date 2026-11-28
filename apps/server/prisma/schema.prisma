@@ -18,6 +18,8 @@ model AdminUser {
   passwordHash String
   createdAt    DateTime       @default(now())
   sessions     AdminSession[]
+  oauthCodes   OAuthAuthorizationCode[]
+  oauthTokens  OAuthToken[]
 }
 
 model AdminSession {
@@ -114,4 +116,51 @@ model LegalDocumentVersion {
   document    LegalDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
 
   @@unique([documentId, version])
+}
+
+/// Dynamically registered OAuth client (MCP connector). `clientId` is the public identifier.
+model OAuthClient {
+  id           String                   @id @default(cuid())
+  clientId     String                   @unique
+  name         String
+  redirectUris String[]
+  createdAt    DateTime                 @default(now())
+  codes        OAuthAuthorizationCode[]
+  tokens       OAuthToken[]
+}
+
+/// Single-use authorization code; only its sha256 is stored.
+model OAuthAuthorizationCode {
+  codeHash      String      @id
+  clientId      String
+  userId        String
+  redirectUri   String
+  codeChallenge String
+  scope         String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  client        OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  user          AdminUser   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// One access/refresh pair; a refresh inserts a new row in the same family and revokes the old one.
+model OAuthToken {
+  id               String      @id @default(cuid())
+  familyId         String
+  clientId         String
+  userId           String
+  accessHash       String      @unique
+  refreshHash      String      @unique
+  accessExpiresAt  DateTime
+  refreshExpiresAt DateTime
+  createdAt        DateTime    @default(now())
+  lastUsedAt       DateTime?
+  revokedAt        DateTime?
+  client           OAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  user             AdminUser   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([userId])
 }

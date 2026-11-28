@@ -28,10 +28,12 @@
     "@easy-cookie/core": "workspace:*",
     "@easy-cookie/policy": "workspace:*",
     "@hono/node-server": "^1.19.5",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@prisma/client": "^6.19.0",
     "hono": "^4.10.0",
     "markdown-it": "^14.3.3",
-    "prisma": "^6.19.0"
+    "prisma": "^6.19.0",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^22.18.0",
