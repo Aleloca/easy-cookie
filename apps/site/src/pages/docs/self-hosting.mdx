@@ -27,6 +27,8 @@ docker compose up -d --build
 
 `docker-compose.yml` starts Postgres 17 and the server on port `8787`. The image builds the browser runtime of `@easy-cookie/core` and the legal stylesheet of `@easy-cookie/policy` (both served under `/static`), the console (served under `/admin`) and the server itself. On every start it applies the database migrations. On the first start, when there is no admin yet, it creates one from `ADMIN_EMAIL` and `ADMIN_PASSWORD`.
 
+Compose defaults `PUBLIC_URL` to `http://localhost:8787`. For anything reachable from outside (and for [Use with Claude](/docs/claude/)) set it to the public HTTPS URL, otherwise claude.ai cannot connect.
+
 Then open `http://localhost:8787/admin/` and sign in. Check that the server and the database answer:
 
 ```sh
@@ -75,7 +77,7 @@ The server and the CLI read `.env` from the working directory. Real environment 
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The first admin, created on boot only when no admin exists. The password needs at least 10 characters. |
 | `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For` / `X-Real-IP`. Set `true` **only** when the proxy overwrites that header; otherwise clients can spoof their IP. |
 | `RATE_LIMIT_PER_MINUTE` | `60` | Consent records per minute, per IP hash, per site. |
-| `MCP_ALLOWED_REDIRECTS` | none | Extra redirect URL prefixes that OAuth clients may register, comma-separated, for MCP clients other than Claude (see [Use with Claude](/docs/claude/)). A prefix matches the same origin and the same path or a sub-path. Claude's callbacks and `localhost` are always allowed. |
+| `MCP_ALLOWED_REDIRECTS` | none | Extra redirect URL prefixes that OAuth clients may register, comma-separated, for MCP clients other than Claude (see [Use with Claude](/docs/claude/)). A prefix matches the same origin and the same path or a sub-path. Entries are http(s) URL prefixes; custom-scheme redirects are not supported. Claude's callbacks and `localhost` are always allowed. |
 | `STATIC_DIR` | `../../packages/core/dist` | Built core assets served under `/static` (`easy-cookie.iife.js`, `easy-cookie.css`). Relative paths resolve from `apps/server`. |
 | `POLICY_DIR` | `../../packages/policy/dist` | Built `@easy-cookie/policy`. Only `easy-cookie-legal.css` is served from it, when it is not in `STATIC_DIR`. |
 | `CONSOLE_DIR` | `../console/dist` | Built console, served under `/admin`. |

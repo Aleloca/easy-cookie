@@ -6,13 +6,16 @@ description: Connect your easy-cookie server to claude.ai, Claude Desktop or Cla
 
 Your consent server has a built-in [MCP](https://modelcontextprotocol.io) endpoint at `/mcp`. Once Claude is connected you can ask it about your sites, change banner configuration and legal documents, and set up cookie consent in a project, without opening the [console](/docs/console/).
 
-Claude signs in as one of your console admins, with the rights of that admin. Secret keys never appear in the chat, publishing needs your explicit yes, and the console-only actions stay in the console.
+Claude signs in as one of your console admins, with the rights of that admin. Secret keys never appear in the chat, Claude is instructed to ask for your yes before publishing (and the server refuses to publish anything that was not previewed first), and the console-only actions stay in the console.
 
 ## Requirements
 
 - **`PUBLIC_URL` must be set** on the server (see [Self-hosting](/docs/self-hosting/)). Without it, `/mcp` and the OAuth endpoints answer `503 mcp_unavailable`.
 - **claude.ai and Claude Desktop** reach the server from Anthropic's cloud, so it must be on the public internet over HTTPS.
 - **Claude Code** runs on your machine, so a server on `localhost` works too.
+- **Set `PUBLIC_URL` to the public HTTPS URL.** The Docker Compose default is `http://localhost:8787`, which claude.ai cannot reach.
+- **Pending previews live in the server's memory.** A restart, or running several replicas, invalidates them. The publish then fails safely with `confirmation_required`; ask Claude to preview again.
+- **`MCP_ALLOWED_REDIRECTS` entries are http(s) URL prefixes.** Custom-scheme redirects are not supported.
 - You need a console admin account (`ADMIN_EMAIL` and `ADMIN_PASSWORD` on first boot).
 
 ## Connect from claude.ai or Claude Desktop
@@ -90,15 +93,17 @@ These stay in the console, because they are irreversible or would put sensitive 
 
 ## Publishing confirmations
 
-Publishing a revision asks every visitor for consent again, so the server enforces a confirmation and does not rely on Claude's good manners.
+Publishing a revision asks every visitor for consent again, so publishing is a two-step flow.
 
 1. Claude calls the preview tool. It returns a summary and a `confirmToken`. For a revision the summary is the diff against the published one (services and categories added, removed or changed), the revision id that will be used and a warning that every visitor will be asked again. For a legal document it lists the kind, the languages, the version and any placeholders left.
-2. Claude shows you the summary and waits for a yes.
+2. Claude is instructed to show you the summary and ask for a yes.
 3. Only then it calls the publish tool with the token.
 
-The token is single-use, expires after 10 minutes and is bound to the exact draft that was previewed. If the draft changed in the meantime, the publish is refused with `preview_stale` and Claude has to preview again.
+What the server enforces: a publish needs a fresh preview of this exact draft. The token is single-use, valid for 10 minutes, and goes stale if the draft changes or another publish happens in between (the publish is then refused with `preview_stale` and Claude has to preview again). What the server cannot verify is that a human said yes: the token goes back through Claude, so asking you is Claude's instruction, not a server guarantee.
 
-A legal document with a `[[placeholder]]` left in any language cannot be published. This applies to the console as well.
+Keep per-call tool approval on for `publish_revision` and `publish_legal_document` in claude.ai, Claude Desktop and Claude Code, and never choose "always allow" for them. That approval prompt is your real confirmation.
+
+A legal preview with a `[[placeholder]]` left in any language returns no token, and such a document cannot be published. This applies to the console as well.
 
 ## Consent records in chat
 
