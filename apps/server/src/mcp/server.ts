@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import pkg from '../../package.json' with { type: 'json' };
 import { ok, type ToolContext } from './context.js';
 import { registerCatalogTools } from './tools/catalog.js';
+import { registerConsentTools } from './tools/consents.js';
 import { registerIntegrationTools } from './tools/integration.js';
 import { registerLegalTools } from './tools/legal.js';
 import { registerSiteTools } from './tools/sites.js';
@@ -25,5 +26,6 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
   registerCatalogTools(server, ctx);
   registerLegalTools(server, ctx);
   registerIntegrationTools(server, ctx);
+  registerConsentTools(server, ctx);
   return server;
 }

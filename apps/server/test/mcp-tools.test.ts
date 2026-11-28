@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { adminClient, createPublishedSite, makeApp, mcpClient, oauthToken, resetDb } from './helpers.js';
+import { adminClient, consentBody, createPublishedSite, makeApp, mcpClient, oauthToken, postConsent, resetDb } from './helpers.js';
 
 async function setup() {
   const { app } = makeApp();
@@ -229,5 +229,82 @@ describe('write MCP tools', () => {
     expect(r.isError).toBe(false);
     const doc = await call('get_legal_document', { siteId: site.id, kind: 'cookie' });
     expect(doc.json.draft.translations.it).toEqual({ title: 'Cookie', body: 'Corpo nuovo' });
+  });
+});
+
+describe('consent MCP tools', () => {
+  beforeEach(resetDb);
+
+  async function seed() {
+    const ctx = await setup();
+    const extra = [
+      { method: 'accept_all', categories: { necessary: true, measurement: true, marketing: true } },
+      { method: 'reject_all', categories: { necessary: true, measurement: false, marketing: false } },
+      { method: 'accept_all', categories: { necessary: true, measurement: true, marketing: false } },
+    ];
+    for (const e of extra) {
+      const res = await postConsent(
+        ctx.app,
+        ctx.site.publicKey,
+        consentBody({ ...e, subjectId: 'user-SECRET-42', pageUrl: 'https://www.example.com/checkout?email=a%40b.c' }),
+        { ua: 'UA-DISTINCT-777' },
+      );
+      expect(res.status).toBeLessThan(300);
+    }
+    return ctx;
+  }
+
+  it('list_consents exposes no personal fields and no q', async () => {
+    const { call, site, client } = await seed();
+    const r = await call('list_consents', { siteId: site.id });
+    expect(r.json.total).toBe(3);
+    expect(r.json.byMethod).toEqual({ accept_all: 2, reject_all: 1 });
+    expect(r.json.byCategory).toEqual({ necessary: 3, measurement: 2, marketing: 1 });
+    expect(r.json.records).toHaveLength(3);
+    for (const rec of r.json.records) {
+      expect(Object.keys(rec).sort()).toEqual(['categories', 'id', 'method', 'receivedAt', 'revision', 'services']);
+    }
+    for (const bad of ['consentId', 'subjectId', 'pageUrl', 'userAgent', 'ipHash', 'user-SECRET-42', 'checkout', 'a%40b.c', 'UA-DISTINCT-777']) {
+      expect(r.text).not.toContain(bad);
+    }
+    const { tools } = await client.listTools();
+    const props = Object.keys((tools.find((t) => t.name === 'list_consents')!.inputSchema as any).properties);
+    expect(props).not.toContain('q');
+    expect(props).not.toContain('consentId');
+    expect(props).not.toContain('subjectId');
+    expect(tools.find((t) => t.name === 'list_consents')!.annotations?.readOnlyHint).toBe(true);
+    const g = tools.find((t) => t.name === 'get_consent_record')!;
+    expect(g.annotations?.readOnlyHint).toBe(true);
+    expect(g.description).toContain('Only when the user explicitly asks to see one proof of consent.');
+  });
+
+  it('list_consents filters and limits', async () => {
+    const { call, site, client } = await seed();
+    const m = await call('list_consents', { siteId: site.id, method: 'reject_all' });
+    expect(m.json.total).toBe(1);
+    const c = await call('list_consents', { siteId: site.id, category: 'marketing' });
+    expect(c.json.total).toBe(1);
+    const l = await call('list_consents', { siteId: site.id, limit: 2 });
+    expect(l.json.records).toHaveLength(2);
+    expect(l.json.total).toBe(3);
+    const over = await client.callTool({ name: 'list_consents', arguments: { siteId: site.id, limit: 51 } });
+    expect(over.isError).toBe(true);
+    expect((await call('list_consents', { siteId: site.id, from: 'garbage' })).isError).toBe(true);
+    const future = await call('list_consents', { siteId: site.id, from: '2999-01-01' });
+    expect(future.json.total).toBe(0);
+    expect((await call('list_consents', { siteId: 'nope' })).json.error.code).toBe('not_found');
+  });
+
+  it('get_consent_record returns one record by id, scoped to the site', async () => {
+    const { call, site, admin } = await seed();
+    const list = await call('list_consents', { siteId: site.id });
+    const id = list.json.records[0].id;
+    const r = await call('get_consent_record', { siteId: site.id, recordId: id });
+    expect(r.json.id).toBe(id);
+    expect(r.json.subjectId).toBe('user-SECRET-42');
+    const other = (await (await admin.post('/sites', { name: 'Other', domain: 'other.com', origins: ['https://other.com'] })).json()) as { id: string };
+    const bad = await call('get_consent_record', { siteId: other.id, recordId: id });
+    expect(bad.isError).toBe(true);
+    expect(bad.json.error.code).toBe('not_found');
   });
 });
