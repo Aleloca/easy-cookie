@@ -102,6 +102,18 @@ describe('oauth store', () => {
     ).rejects.toMatchObject({ code: 'invalid_grant' });
   });
 
+  it('leaves no live token when two refreshes race on the same refresh token', async () => {
+    const s = await setup();
+    const first = await exchange(s);
+    const args = { refreshToken: first.refreshToken, clientId: s.client.clientId };
+    const results = await Promise.allSettled([refreshTokens(prisma, args), refreshTokens(prisma, args)]);
+    expect(results.some((r) => r.status === 'rejected')).toBe(true);
+    for (const r of results) {
+      if (r.status === 'fulfilled') expect(await resolveAccessToken(prisma, r.value.accessToken)).toBeNull();
+    }
+    expect(await prisma.oAuthToken.count({ where: { revokedAt: null } })).toBe(0);
+  });
+
   it('refuses a refresh for another client or an unknown token', async () => {
     const s = await setup();
     const pair = await exchange(s);

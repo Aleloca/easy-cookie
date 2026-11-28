@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { OAuthClient, PrismaClient } from '@prisma/client';
+import type { OAuthClient, Prisma, PrismaClient } from '@prisma/client';
 import { randomBase62, randomToken, safeEqual, sha256 } from '../lib/crypto.js';
 import { ApiError } from '../lib/errors.js';
 import type { AdminPrincipal } from '../types.js';
@@ -45,7 +45,7 @@ export async function createAuthCode(
 }
 
 async function issuePair(
-  prisma: PrismaClient,
+  prisma: PrismaClient | Prisma.TransactionClient,
   input: { clientId: string; userId: string; familyId: string },
 ): Promise<TokenPair> {
   const accessToken = randomToken(32);
@@ -97,16 +97,21 @@ export async function refreshTokens(
     throw invalidGrant();
   }
   if (row.refreshExpiresAt <= new Date()) throw invalidGrant();
-  // Atomic rotation: only one concurrent request can revoke the old row.
-  const rotated = await prisma.oAuthToken.updateMany({
-    where: { id: row.id, revokedAt: null },
-    data: { revokedAt: new Date() },
+  // Revoke the old row and insert the new one atomically: a racing replay blocks on the row lock until
+  // this commits, then sees count 0 and revokes the whole family, new row included.
+  const pair = await prisma.$transaction(async (tx) => {
+    const rotated = await tx.oAuthToken.updateMany({
+      where: { id: row.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    if (rotated.count !== 1) return null;
+    return issuePair(tx, { clientId: row.clientId, userId: row.userId, familyId: row.familyId });
   });
-  if (rotated.count !== 1) {
+  if (!pair) {
     await revokeFamily(prisma, row.familyId);
     throw invalidGrant();
   }
-  return issuePair(prisma, { clientId: row.clientId, userId: row.userId, familyId: row.familyId });
+  return pair;
 }
 
 export async function resolveAccessToken(
