@@ -1,0 +1,12 @@
+{
+  "name": "easy-cookie",
+  "description": "Claude Code plugins for easy-cookie, the self-hosted cookie consent server",
+  "owner": { "name": "Aleloca" },
+  "plugins": [
+    {
+      "name": "easy-cookie",
+      "source": "./plugins/easy-cookie",
+      "description": "Connect Claude Code to your easy-cookie server and set up cookie consent in a project"
+    }
+  ]
+}
