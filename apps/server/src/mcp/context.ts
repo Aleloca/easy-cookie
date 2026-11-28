@@ -3,6 +3,7 @@ import type { PrismaClient, Site } from '@prisma/client';
 import type { ServerConfig } from '../env.js';
 import { ApiError, notFound } from '../lib/errors.js';
 import type { AdminPrincipal } from '../types.js';
+import type { ConfirmStore } from './confirm.js';
 
 export interface ToolContext {
   prisma: PrismaClient;
@@ -10,6 +11,8 @@ export interface ToolContext {
   admin: AdminPrincipal;
   /** Public base URL of this server (PUBLIC_URL, never empty here). */
   baseUrl: string;
+  /** Preview tokens for publishing; one store per app. */
+  confirm: ConfirmStore;
 }
 
 export function ok(data: unknown): CallToolResult {

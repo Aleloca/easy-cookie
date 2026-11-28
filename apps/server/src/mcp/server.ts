@@ -5,6 +5,7 @@ import { registerCatalogTools } from './tools/catalog.js';
 import { registerConsentTools } from './tools/consents.js';
 import { registerIntegrationTools } from './tools/integration.js';
 import { registerLegalTools } from './tools/legal.js';
+import { registerPublishTools } from './tools/publish.js';
 import { registerSiteTools } from './tools/sites.js';
 
 const INSTRUCTIONS = [
@@ -27,5 +28,6 @@ export function buildMcpServer(ctx: ToolContext): McpServer {
   registerLegalTools(server, ctx);
   registerIntegrationTools(server, ctx);
   registerConsentTools(server, ctx);
+  registerPublishTools(server, ctx);
   return server;
 }

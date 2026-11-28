@@ -4,6 +4,7 @@ import { cors } from 'hono/cors';
 import { ApiError, unauthorized } from '../lib/errors.js';
 import { resolveAccessToken } from '../oauth/store.js';
 import type { AppDeps, AppEnv } from '../types.js';
+import { ConfirmStore } from './confirm.js';
 import type { ToolContext } from './context.js';
 import { buildMcpServer } from './server.js';
 
@@ -11,6 +12,7 @@ import { buildMcpServer } from './server.js';
 export function mcpRoutes(deps: AppDeps) {
   const { prisma, config } = deps;
   const app = new Hono<AppEnv>();
+  const confirm = new ConfirmStore();
 
   // Bearer auth, no cookies: a wildcard origin is safe.
   app.use(
@@ -41,7 +43,7 @@ export function mcpRoutes(deps: AppDeps) {
       return c.json({ jsonrpc: '2.0', error: { code: -32000, message: 'Method not allowed.' }, id: null }, 405);
     }
 
-    const ctx: ToolContext = { prisma, config, admin: resolved.admin, baseUrl: config.publicUrl };
+    const ctx: ToolContext = { prisma, config, admin: resolved.admin, baseUrl: config.publicUrl, confirm };
     const server = buildMcpServer(ctx);
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

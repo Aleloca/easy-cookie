@@ -123,7 +123,7 @@ export function parseContent(value: unknown): LegalDocContent {
 }
 
 /** Next free default version for today: `YYYY-MM-DD`, then `-2`, `-3`… */
-async function defaultVersion(prisma: PrismaClient, documentId: string, now = new Date()): Promise<string> {
+export async function defaultVersion(prisma: PrismaClient, documentId: string, now = new Date()): Promise<string> {
   const base = isoDate(now);
   const taken = new Set(
     (await prisma.legalDocumentVersion.findMany({ where: { documentId, version: { startsWith: base } }, select: { version: true } })).map(
