@@ -10,6 +10,8 @@ export interface ConfirmKey {
   draftHash: string;
   /** Explicit revision / version the preview was made for, if any. */
   requested?: string;
+  /** `site.publishedRevision` / `doc.publishedVersion` at preview time: a publish in between makes the token stale. */
+  baseline: string | null;
 }
 
 export const CONFIRM_TTL_MS = 10 * 60 * 1000;
@@ -37,6 +39,6 @@ export class ConfirmStore {
     const k = entry.key;
     if (k.adminId !== key.adminId || k.siteId !== key.siteId || k.target !== key.target || k.requested !== key.requested)
       return 'invalid';
-    return k.draftHash === key.draftHash ? 'ok' : 'stale';
+    return k.draftHash === key.draftHash && k.baseline === key.baseline ? 'ok' : 'stale';
   }
 }

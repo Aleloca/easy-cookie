@@ -26,7 +26,7 @@ describe('stableStringify', () => {
 });
 
 describe('ConfirmStore', () => {
-  const key: ConfirmKey = { adminId: 'a', siteId: 's', target: 'revision', draftHash: 'h1' };
+  const key: ConfirmKey = { adminId: 'a', siteId: 's', target: 'revision', draftHash: 'h1', baseline: null };
   it('is single-use and detects stale, mismatches and expiry', () => {
     vi.useFakeTimers();
     try {
@@ -35,6 +35,7 @@ describe('ConfirmStore', () => {
       expect(store.consume(t, key)).toBe('ok');
       expect(store.consume(t, key)).toBe('invalid');
       expect(store.consume(store.issue(key), { ...key, draftHash: 'h2' })).toBe('stale');
+      expect(store.consume(store.issue(key), { ...key, baseline: 'r1' })).toBe('stale');
       expect(store.consume(store.issue(key), { ...key, siteId: 'other' })).toBe('invalid');
       expect(store.consume(store.issue(key), { ...key, requested: 'x' })).toBe('invalid');
       const old = store.issue(key);
@@ -91,6 +92,16 @@ describe('MCP preview and confirmed publishing', () => {
     expect(r.isError).toBe(true);
     expect(r.json.error.code).toBe('preview_stale');
     expect(await prisma.policyVersion.count({ where: { siteId: site.id } })).toBe(1);
+  });
+
+  it('refuses when another publish happened after the preview', async () => {
+    const { site, call, admin } = await setup();
+    const p = await call('preview_publish_revision', { siteId: site.id });
+    const res = await admin.post(`/sites/${site.id}/revisions`, { revision: 'console-1' });
+    expect(res.status).toBeLessThan(300);
+    const r = await call('publish_revision', { siteId: site.id, confirmToken: p.json.confirmToken });
+    expect(r.isError).toBe(true);
+    expect(r.json.error.code).toBe('preview_stale');
   });
 
   it('refuses a different explicit revision than the previewed one', async () => {

@@ -125,6 +125,17 @@ describe('oauth store', () => {
     ).rejects.toMatchObject({ code: 'invalid_grant' });
   });
 
+  it('listActiveTokens reports when the connection started, not the last refresh', async () => {
+    const s = await setup();
+    const first = await exchange(s);
+    const [before] = await listActiveTokens(prisma);
+    await new Promise((r) => setTimeout(r, 20));
+    await refreshTokens(prisma, { refreshToken: first.refreshToken, clientId: s.client.clientId });
+    const apps = await listActiveTokens(prisma);
+    expect(apps).toHaveLength(1);
+    expect(apps[0]!.createdAt).toBe(before!.createdAt);
+  });
+
   it('revokeTokenById makes resolveAccessToken return null', async () => {
     const s = await setup();
     const pair = await exchange(s);

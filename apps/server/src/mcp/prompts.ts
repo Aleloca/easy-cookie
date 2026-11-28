@@ -30,7 +30,13 @@ export function setupProjectText(args: SetupArgs): string {
    c. In both cases write every language the banner has.
    d. For each kind, call \`preview_publish_legal_document\`, show the summary, and call \`publish_legal_document\` only after the user explicitly says yes. Publishing is refused while any \`[[placeholder]]\` is left.
    e. Tell the user these texts are a draft written for them and worth a professional review: you are not a lawyer.
-7. Finish with \`get_integration\` and give the user the snippet for their framework (${framework}). ${SNIPPET_HINT[framework]} Remind them to add the public key where their project keeps configuration, and to add a "cookie preferences" link and links to the published policies.`;
+7. Finish with \`get_integration\` and give the user the snippet for their framework (${framework}). ${SNIPPET_HINT[framework]} Remind them to add the public key where their project keeps configuration, and to add a "cookie preferences" link and links to the published policies.
+8. Blocking: nothing that sets cookies may run before consent, so tell the user to convert their existing tracker tags (take category and service from the catalog entry):
+   - external \`<script src>\` becomes \`type="text/plain" data-category="..." data-service="..." data-src="<url>"\`;
+   - inline tracker scripts (gtag, fbq...) keep their body and get \`type="text/plain" data-category data-service\`;
+   - \`<iframe src>\` becomes \`data-src\` plus \`data-category\` and \`data-service\`;
+   - Google Tag Manager goes after the easy-cookie head script, its tags are gated by Consent Mode, and GA4, Ads and Meta tags need a Custom Event trigger on \`easy_cookie_update\`. GA4 loaded through GTM needs no separate blocking.
+   If a service was added by mistake, remove it with \`patch_draft\` (op \`remove_service\`) and publish again after the user confirms.`;
 }
 
 export function registerPrompts(server: McpServer): void {

@@ -146,11 +146,18 @@ export async function listActiveTokens(prisma: PrismaClient): Promise<ConnectedA
     orderBy: { createdAt: 'desc' },
     include: { client: { select: { name: true } }, user: { select: { email: true } } },
   });
+  // The connection date is when the family started, not the last refresh.
+  const firsts = await prisma.oAuthToken.groupBy({
+    by: ['familyId'],
+    where: { familyId: { in: rows.map((r) => r.familyId) } },
+    _min: { createdAt: true },
+  });
+  const first = new Map(firsts.map((f) => [f.familyId, f._min.createdAt]));
   return rows.map((r) => ({
     id: r.id,
     clientName: r.client.name,
     adminEmail: r.user.email,
-    createdAt: r.createdAt.toISOString(),
+    createdAt: (first.get(r.familyId) ?? r.createdAt).toISOString(),
     lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
     expiresAt: r.refreshExpiresAt.toISOString(),
   }));

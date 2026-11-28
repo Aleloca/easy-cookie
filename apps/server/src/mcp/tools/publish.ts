@@ -73,6 +73,7 @@ export function registerPublishTools(server: McpServer, ctx: ToolContext): void 
           siteId: site.id,
           target: 'revision',
           draftHash: hashDraft(site.draftConfig),
+          baseline: site.publishedRevision,
           requested: revision,
         });
         return ok({ ...out, confirmToken: token, expiresInSeconds: EXPIRES_IN_SECONDS });
@@ -102,6 +103,7 @@ export function registerPublishTools(server: McpServer, ctx: ToolContext): void 
           siteId: site.id,
           target: 'revision',
           draftHash: hashDraft(site.draftConfig),
+          baseline: site.publishedRevision,
           requested: revision,
         });
         const v = await publishRevision(prisma, site, site.draftConfig, { revision, note: note ?? null, publishedBy: ctx.admin.email });
@@ -143,6 +145,7 @@ export function registerPublishTools(server: McpServer, ctx: ToolContext): void 
           siteId: site.id,
           target: `legal:${kind as LegalKind}`,
           draftHash: hashDraft(doc.draft),
+          baseline: doc.publishedVersion,
           requested: version,
         });
         return ok({ ...out, confirmToken: token, expiresInSeconds: EXPIRES_IN_SECONDS });
@@ -174,6 +177,7 @@ export function registerPublishTools(server: McpServer, ctx: ToolContext): void 
           siteId: site.id,
           target: `legal:${kind as LegalKind}`,
           draftHash: hashDraft(doc.draft),
+          baseline: doc.publishedVersion,
           requested: version,
         });
         const v = await publishDocument(prisma, doc, { version, note: note ?? null, publishedBy: ctx.admin.email });

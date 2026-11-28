@@ -1,15 +1,16 @@
 import { LEGAL_KINDS } from '@easy-cookie/policy';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { siteDefaultLanguage } from '../../services/legal.js';
 import { fail, loadSiteOrFail, ok, type ToolContext } from '../context.js';
 
 const READ_ONLY = { readOnlyHint: true, idempotentHint: true } as const;
 
 /** Copy-paste snippets, taken from the README quick start and the @easy-cookie/next and @easy-cookie/react READMEs. */
-export function integrationSnippets(endpoint: string, publicKey: string) {
+export function integrationSnippets(endpoint: string, publicKey: string, lang = 'en') {
   const html = `<head>
   <script src="${endpoint}/v1/sites/${publicKey}/embed.js"></script>
-  <!-- then GTM / gtag -->
+  <!-- GTM goes after this script; convert other tracker tags to type="text/plain" (see setup notes) -->
 </head>`;
   const next = `// app/layout.tsx
 import { EasyCookieHeadRemote, EasyCookieProvider } from '@easy-cookie/next';
@@ -17,13 +18,13 @@ import '@easy-cookie/core/style.css';
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="it">
+    <html lang="${lang}">
       <head>
         {/* Consent Mode default: must come before GTM */}
-        <EasyCookieHeadRemote endpoint="${endpoint}" siteKey="${publicKey}" />
+        <EasyCookieHeadRemote endpoint={process.env.NEXT_PUBLIC_CONSENT_ENDPOINT!} siteKey={process.env.NEXT_PUBLIC_CONSENT_SITE_KEY!} />
       </head>
       <body>
-        <EasyCookieProvider remote={{ endpoint: '${endpoint}', siteKey: '${publicKey}' }}>{children}</EasyCookieProvider>
+        <EasyCookieProvider remote={{ endpoint: process.env.NEXT_PUBLIC_CONSENT_ENDPOINT!, siteKey: process.env.NEXT_PUBLIC_CONSENT_SITE_KEY! }}>{children}</EasyCookieProvider>
       </body>
     </html>
   );
@@ -69,7 +70,7 @@ export function registerIntegrationTools(server: McpServer, ctx: ToolContext): v
           urls: { embedJs: `${base}/embed.js`, headJs: `${base}/head.js`, configJson: `${base}/config.json` },
           legalPages,
           published: site.publishedRevision !== null,
-          snippets: integrationSnippets(endpoint, site.publicKey),
+          snippets: integrationSnippets(endpoint, site.publicKey, siteDefaultLanguage(site)),
         });
       } catch (e) {
         return fail(e);

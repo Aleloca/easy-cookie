@@ -107,7 +107,10 @@ describe('read-only MCP tools', () => {
     });
     expect(r.json.snippets.html).toContain(`${base}/embed.js`);
     expect(r.json.snippets.next).toContain('EasyCookieHeadRemote');
-    expect(r.json.snippets.next).toContain(site.publicKey);
+    expect(r.json.snippets.next).toContain('process.env.NEXT_PUBLIC_CONSENT_SITE_KEY');
+    expect(r.json.snippets.next).toContain('process.env.NEXT_PUBLIC_CONSENT_ENDPOINT');
+    expect(r.json.snippets.next).not.toContain(site.publicKey);
+    expect(r.json.snippets.next).toContain('<html lang="it">'); // site default language, not hardcoded
     expect(r.json.snippets.react).toContain('EasyCookieProvider');
 
     const detail = await (await admin.get(`/sites/${site.id}/legal/cookie`)).json();
@@ -276,6 +279,15 @@ describe('consent MCP tools', () => {
     const g = tools.find((t) => t.name === 'get_consent_record')!;
     expect(g.annotations?.readOnlyHint).toBe(true);
     expect(g.description).toContain('Only when the user explicitly asks to see one proof of consent.');
+  });
+
+  it('list_consents counts categories within the filtered set', async () => {
+    const { call, site } = await seed();
+    const m = await call('list_consents', { siteId: site.id, category: 'measurement' });
+    expect(m.json.total).toBe(2);
+    expect(m.json.byCategory).toEqual({ necessary: 2, measurement: 2, marketing: 1 });
+    const r = await call('list_consents', { siteId: site.id, method: 'reject_all' });
+    expect(r.json.byCategory).toEqual({ necessary: 1 });
   });
 
   it('list_consents filters and limits', async () => {

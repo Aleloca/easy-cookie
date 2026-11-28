@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
 import { notFound } from '../../lib/errors.js';
+import { publishedConfig } from '../../services/legal.js';
 import { buildWhere, parseDateParam, serializeRecord } from '../../services/consents.js';
 import { fail, loadSiteOrFail, ok, type ToolContext } from '../context.js';
 
@@ -43,11 +44,22 @@ export function registerConsentTools(server: McpServer, ctx: ToolContext): void 
             { categories: { path: [category], equals: true } },
           ];
         }
-        const [total, methods, catRows, rows] = await Promise.all([
+        // Category keys known to the site (draft and published config); each is counted in SQL with the same filter.
+        const published = await publishedConfig(prisma, site);
+        const catKeys = [
+          ...new Set([
+            ...Object.keys(((site.draftConfig ?? {}) as { categories?: Record<string, unknown> }).categories ?? {}),
+            ...Object.keys(published?.categories ?? {}),
+          ]),
+        ];
+        const [total, methods, catCounts, rows] = await Promise.all([
           prisma.consentRecord.count({ where }),
           prisma.consentRecord.groupBy({ by: ['method'], where, _count: { _all: true } }),
-          // Category counts are aggregated in JS over the matching set (only the categories column is read).
-          prisma.consentRecord.findMany({ where, select: { categories: true } }),
+          Promise.all(
+            catKeys.map((k) =>
+              prisma.consentRecord.count({ where: { AND: [where, { categories: { path: [k], equals: true } }] } }),
+            ),
+          ),
           prisma.consentRecord.findMany({
             where,
             orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
@@ -58,11 +70,9 @@ export function registerConsentTools(server: McpServer, ctx: ToolContext): void 
         const byMethod: Record<string, number> = {};
         for (const m of methods) byMethod[m.method] = m._count._all;
         const byCategory: Record<string, number> = {};
-        for (const r of catRows) {
-          for (const [k, v] of Object.entries((r.categories ?? {}) as Record<string, unknown>)) {
-            if (v === true) byCategory[k] = (byCategory[k] ?? 0) + 1;
-          }
-        }
+        catKeys.forEach((k, i) => {
+          if (catCounts[i]! > 0) byCategory[k] = catCounts[i]!;
+        });
         return ok({
           total,
           byMethod,

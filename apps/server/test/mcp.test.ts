@@ -77,7 +77,7 @@ describe('/mcp', () => {
       return (res.messages[0]!.content as { text: string }).text;
     };
     const text = await get({ domain: 'example.com' });
-    for (const needle of ['preview_publish_revision', 'get_integration', 'publish_legal_document', '{{cookie-table}}', 'example.com']) {
+    for (const needle of ['preview_publish_revision', 'get_integration', 'publish_legal_document', '{{cookie-table}}', 'example.com', 'text/plain', 'easy_cookie_update', 'remove_service']) {
       expect(text).toContain(needle);
     }
     expect(await get({ domain: 'example.com', framework: 'next' })).toContain('@easy-cookie/next');
