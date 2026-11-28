@@ -152,6 +152,20 @@ The [documentation](https://aleloca.github.io/easy-cookie/) covers:
 - the service library;
 - migrating from Iubenda.
 
+### 3. Optional: use it from Claude
+
+Your server exposes a remote MCP endpoint at `/mcp` with OAuth login. It needs `PUBLIC_URL` set, and a public HTTPS address for claude.ai and Claude Desktop.
+
+- **claude.ai / Claude Desktop:** Settings → Connectors → Add custom connector → `https://consent.example.com/mcp`, then sign in with your console account and approve.
+- **Claude Code:** install the plugin, which asks for your server URL and adds a skill that sets up cookie consent in the current project:
+
+  ```sh
+  /plugin marketplace add Aleloca/easy-cookie
+  /plugin install easy-cookie@easy-cookie
+  ```
+
+Claude can read and edit sites, drafts and legal documents. Publishing always goes through a preview that you confirm. Secret keys never appear in the chat. Deleting sites and erasing subjects stay in the console. See [Use with Claude](https://aleloca.github.io/easy-cookie/docs/claude/).
+
 ## Development
 
 ```sh

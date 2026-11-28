@@ -79,6 +79,18 @@ scripts/deploy-pm2.sh my-vps
 #   keep the last 5 releases`,
 };
 
+export const claudeSnippets = {
+  connector: `# Settings → Connectors → Add custom connector
+https://consent.example.com/mcp
+
+# then: "How many visitors rejected cookies last month?"`,
+  plugin: `/plugin marketplace add Aleloca/easy-cookie
+/plugin install easy-cookie@easy-cookie
+
+# then, in your project:
+# "Set up cookie consent here with easy-cookie"`,
+};
+
 export const copy = {
   title: 'easy-cookie · open-source, self-hosted cookie consent',
   description:
@@ -192,6 +204,14 @@ export const copy = {
     { key: 'pm2', title: 'Node, pm2 and nginx', body: 'A deploy script for a VPS without Docker: atomic release switch, smoke test before going live, the last five releases kept for rollback.', lang: 'sh' },
   ],
   hostingLink: 'Self-hosting guide',
+  claudeH2: 'Use it from Claude',
+  claudeLede:
+    'The server has a remote MCP endpoint with OAuth login. Ask Claude about your sites and consent numbers, edit banners and legal drafts, or have it set up cookie consent in a project. Publishing always goes through a preview you confirm, and secret keys never reach the chat.',
+  claude: [
+    { key: 'connector', title: 'claude.ai and Claude Desktop', body: 'Add a custom connector pointing at your server, sign in with your console account and approve. You can revoke it any time from Connected apps.', lang: 'sh' },
+    { key: 'plugin', title: 'Claude Code plugin', body: 'Connects to the same endpoint and adds a setup skill: it creates the site, picks services from the library, drafts the legal pages and wires the banner into your code.', lang: 'sh' },
+  ],
+  claudeLink: 'Use with Claude',
   installH2: 'Install',
   installLede: 'Three paths, one config. The Consent Mode snippet always goes before Google Tag Manager.',
   install: [

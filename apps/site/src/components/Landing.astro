@@ -5,7 +5,7 @@ import Base from '../layouts/Base.astro';
 import Mark from './Mark.astro';
 import CopyCode from './CopyCode.astro';
 import libretto from '../lib/libretto-shiki.json';
-import { copy as t, configSnippet, configStamp, installSnippets, legalSnippet, hostingSnippets, registerRows, PACKAGES } from '../lib/landing-copy';
+import { copy as t, configSnippet, configStamp, installSnippets, legalSnippet, hostingSnippets, claudeSnippets, registerRows, PACKAGES } from '../lib/landing-copy';
 import { GITHUB_URL, NPM_URL, NPM_ORG_URL, VERSION, stampDate, url } from '../lib/site';
 import '../styles/landing.css';
 
@@ -255,6 +255,25 @@ const library = CATALOG_GROUPS.map((g) => {
         ))}
       </div>
       <p class="section__more"><a href={docs('self-hosting')}>{t.hostingLink}</a></p>
+    </section>
+
+    <section class="section" id="claude" aria-labelledby="claude-title">
+      <div class="section__head">
+        <h2 id="claude-title">{t.claudeH2}</h2>
+        <p>{t.claudeLede}</p>
+      </div>
+      <div class="install">
+        {t.claude.map((i) => (
+          <div class="install__item">
+            <div class="install__text">
+              <h3>{i.title}</h3>
+              <p>{i.body}</p>
+            </div>
+            <Code code={claudeSnippets[i.key as keyof typeof claudeSnippets]} lang={i.lang as any} theme={theme} />
+          </div>
+        ))}
+      </div>
+      <p class="section__more"><a href={docs('claude')}>{t.claudeLink}</a></p>
     </section>
 
     <section class="section" id="install" aria-labelledby="install-title">
