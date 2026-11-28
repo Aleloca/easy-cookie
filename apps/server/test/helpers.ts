@@ -36,6 +36,7 @@ export function makeApp(overrides: Partial<ServerConfig> = {}) {
     publicUrl: 'https://consent.test',
     trustProxy: true,
     rateLimitPerMinute: 60,
+    mcpAllowedRedirects: [],
     ...fixtureDirs(),
     ...overrides,
   };
