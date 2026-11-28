@@ -16,6 +16,21 @@ describe('isAllowedRedirect', () => {
       expect(isAllowedRedirect(u, [])).toBe(true);
     expect(isAllowedRedirect('https://app.example.org/cb?x=1', ['https://app.example.org/'])).toBe(true);
   });
+  it('matches extra prefixes by origin and path segment', () => {
+    const p = ['https://a.com'];
+    expect(isAllowedRedirect('https://a.com/cb', p)).toBe(true);
+    expect(isAllowedRedirect('https://a.com.evil.net/cb', p)).toBe(false);
+    expect(isAllowedRedirect('https://a.com@evil.net/cb', p)).toBe(false);
+    expect(isAllowedRedirect('https://a.com:8443@evil.net/', p)).toBe(false);
+    expect(isAllowedRedirect('https://user:pw@a.com/cb', p)).toBe(false);
+    expect(isAllowedRedirect('https://a.com:8443/cb', p)).toBe(false);
+    expect(isAllowedRedirect('http://a.com/cb', p)).toBe(false);
+    const q = ['https://a.com/cb'];
+    expect(isAllowedRedirect('https://a.com/cb', q)).toBe(true);
+    expect(isAllowedRedirect('https://a.com/cb/x', q)).toBe(true);
+    expect(isAllowedRedirect('https://a.com/cbevil', q)).toBe(false);
+    expect(isAllowedRedirect('https://a.com/cb', ['not a url', ''])).toBe(false);
+  });
   it('rejects look-alikes', () => {
     for (const u of [
       'https://evil.example/cb',

@@ -19,7 +19,13 @@ export function isAllowedRedirect(uri: string, extraPrefixes: string[]): boolean
   if (!u || u.hash) return false;
   if (CLAUDE_CALLBACKS.includes(uri)) return true;
   if (isLoopback(u)) return true;
-  return extraPrefixes.some((p) => p.trim() !== '' && uri.startsWith(p.trim()));
+  if (u.username || u.password) return false;
+  return extraPrefixes.some((raw) => {
+    const p = parse(raw.trim());
+    if (!p || p.origin !== u.origin || p.origin === 'null') return false;
+    const base = p.pathname.replace(/\/+$/, '');
+    return base === '' || u.pathname === base || u.pathname.startsWith(`${base}/`);
+  });
 }
 
 /** Whether a requested redirect matches a registered one: exact, except loopback ignores the port (RFC 8252 §7.3). */
