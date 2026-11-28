@@ -58,8 +58,7 @@ const en: Dict = {
   },
   oauth: {
     title: 'Connect an app',
-    question: (client: string, host: string, admin: string) =>
-      `Allow ${client} (redirects to ${host}) to manage easy-cookie as ${admin}?`,
+    question: ['Allow ', ' (redirects to ', ') to manage easy-cookie as ', '?'] as string[],
     scopeNote: 'The app will be able to read and change your sites. You can revoke access at any time from "Connected apps".',
     allow: 'Allow',
     deny: 'Deny',

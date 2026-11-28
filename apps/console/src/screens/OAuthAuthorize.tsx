@@ -53,7 +53,15 @@ export function OAuthAuthorize() {
     const d = info.data;
     body = (
       <>
-        <p className="login-lead">{t.oauth.question(d.clientName, d.redirectHost, d.adminEmail)}</p>
+        <p className="login-lead">
+          {t.oauth.question[0]}
+          <strong>{d.clientName}</strong>
+          {t.oauth.question[1]}
+          <strong>{d.redirectHost}</strong>
+          {t.oauth.question[2]}
+          <strong>{d.adminEmail}</strong>
+          {t.oauth.question[3]}
+        </p>
         <p className="hint">{t.oauth.scopeNote}</p>
         {error && (
           <p className="form-error" role="alert">

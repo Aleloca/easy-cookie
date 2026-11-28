@@ -320,6 +320,8 @@ describe('admin consent API', () => {
     const res = await app.request('/admin/oauth/authorize?client_id=x');
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('id="root"');
+    expect(res.headers.get('content-security-policy')).toBe("frame-ancestors 'self'");
+    expect(res.headers.get('x-frame-options')).toBe('SAMEORIGIN');
   });
 
   it('lists tokens and revokes them', async () => {

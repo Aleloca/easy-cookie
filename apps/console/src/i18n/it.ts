@@ -60,8 +60,8 @@ const it = {
   },
   oauth: {
     title: 'Collega un’app',
-    question: (client: string, host: string, admin: string) =>
-      `Consentire a ${client} (reindirizza a ${host}) di gestire easy-cookie come ${admin}?`,
+    // Rendered with the client, host and admin in <strong>: [before, afterClient, afterHost, afterAdmin].
+    question: ['Consentire a ', ' (reindirizza a ', ') di gestire easy-cookie come ', '?'] as string[],
     scopeNote: 'L’app potrà leggere e modificare i tuoi siti. Puoi revocare l’accesso in qualsiasi momento da «App collegate».',
     allow: 'Consenti',
     deny: 'Nega',

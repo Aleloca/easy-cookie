@@ -64,17 +64,19 @@ export function createApp(opts: { config: ServerConfig; prisma?: PrismaClient; d
   });
 
   // Console SPA under /admin, with index.html fallback for client-side routes.
+  const FRAME_GUARD = { 'Content-Security-Policy': "frame-ancestors 'self'", 'X-Frame-Options': 'SAMEORIGIN' };
   const consoleHandler = async (c: any) => {
     const rel = c.req.path.replace(/^\/admin\/?/, '');
     if (rel) {
       const file = await serveFile(config.consoleDir, rel, {
         'Cache-Control': rel.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+        ...FRAME_GUARD,
       });
       if (file) return file;
       // Missing asset-looking paths are real 404s, not SPA routes.
       if (/\.[a-z0-9]+$/i.test(rel)) return c.json(notFound('File not found').toJSON(), 404);
     }
-    const index = await serveFile(config.consoleDir, 'index.html', { 'Cache-Control': 'no-cache' });
+    const index = await serveFile(config.consoleDir, 'index.html', { 'Cache-Control': 'no-cache', ...FRAME_GUARD });
     if (index) return index;
     return c.text(`Console not built: ${join(config.consoleDir, 'index.html')} not found.`, 404);
   };

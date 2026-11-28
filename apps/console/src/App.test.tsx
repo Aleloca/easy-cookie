@@ -141,7 +141,8 @@ describe('OAuth consent and connected apps', () => {
         </MemoryRouter>
       </I18nProvider>,
     );
-    expect(await screen.findByText(/Consentire a Claude \(reindirizza a claude\.ai\)/)).toBeTruthy();
+    const strongs = (await screen.findAllByText((_, el) => el?.tagName === 'STRONG')).map((e) => e.textContent);
+    expect(strongs).toEqual(['Claude', 'claude.ai', 'admin@esempio.it']);
     fireEvent.click(screen.getByRole('button', { name: 'Consenti' }));
     await waitFor(() => expect(hrefSet).toHaveBeenCalled());
     expect(hrefSet.mock.calls[0][0]).toContain('code=mock_code');
