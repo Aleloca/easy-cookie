@@ -67,6 +67,7 @@ export const DOCS_NAV: NavGroup[] = [
     items: [
       { slug: 'self-hosting', title: 'Self-hosting' },
       { slug: 'console', title: 'Admin console' },
+      { slug: 'claude', title: 'Use with Claude' },
       { slug: 'consent-register', title: 'Consent register' },
       { slug: 'importing-records', title: 'Importing records' },
     ],

@@ -98,6 +98,48 @@ Admin API details:
 - `stats`: `days` is 1–366. `byDay` holds one zero-filled entry per UTC day, oldest first, with today last. `byCategory` counts records in the window where the category was granted. `recordsSince` counts records received since the current revision was published. `currentRevision` is `null` when nothing is published.
 - `consents.csv` columns: `id, receivedAt, clientTimestamp, consentId, subjectId, revision, method, grantedCategories` (space-separated), `categories, services` (JSON), `language, pageUrl, ipHash, userAgent`. The file is UTF-8 with a BOM. Cells that start with `= + - @` get a `'` prefix to block spreadsheet formula injection.
 
+## OAuth and MCP (Claude)
+
+The server is an OAuth 2.1 authorization server and a remote MCP server, so claude.ai, Claude Desktop and Claude Code can manage it. See [Use with Claude](https://aleloca.github.io/easy-cookie/docs/claude/).
+
+- `PUBLIC_URL` is required. Without it the discovery, `/oauth/*` and `/mcp` endpoints answer `503 { error: { code: 'mcp_unavailable', message } }`.
+- One scope, `easy-cookie`. PKCE `S256` only. Clients are public (no secret).
+- Tokens and codes are stored as sha256 hashes. Authorization codes last 60 s and are single-use. Access tokens last 1 hour. Refresh tokens last 30 days since last use and are rotated on every refresh.
+- Redirect URIs a client may register: `https://claude.ai/api/mcp/auth_callback`, `https://claude.com/api/mcp/auth_callback`, loopback `http://localhost` and `http://127.0.0.1` URLs, and URLs under a prefix in `MCP_ALLOWED_REDIRECTS` (same origin, same path or a sub-path). At authorize time the redirect must match a registered one exactly; loopback ignores the port (RFC 8252 §7.3). A mismatch gets an error, never a redirect.
+
+### Discovery and OAuth endpoints (no cookies, CORS `*`)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/.well-known/oauth-protected-resource` | RFC 9728 metadata: `resource` (`<PUBLIC_URL>/mcp`), `authorization_servers`, `scopes_supported`. Also served at `/.well-known/oauth-protected-resource/mcp`. |
+| GET | `/.well-known/oauth-authorization-server` | RFC 8414 metadata: issuer and the authorize, token, registration and revocation endpoints |
+| POST | `/oauth/register` | Dynamic client registration (RFC 7591). JSON `{ client_name?, redirect_uris[] }` (1 to 10 URIs). Response `201 { client_id, client_name, redirect_uris, … }`. A redirect that is not allowed gets `400 invalid_redirect_uri`. Rate-limited like login. |
+| GET | `/admin/oauth/authorize` | The authorization endpoint. It is a console screen (the session cookie is `SameSite=Strict`): sign-in, then the consent screen. Query: `client_id`, `redirect_uri`, `response_type=code`, `code_challenge`, `code_challenge_method=S256`, `state?`, `scope?`. |
+| POST | `/oauth/token` | Form-encoded. `grant_type=authorization_code` with `code`, `redirect_uri`, `client_id`, `code_verifier`; or `grant_type=refresh_token` with `refresh_token`, `client_id`. Response `{ access_token, token_type: "Bearer", expires_in, refresh_token, scope }`. Errors are `400 { error, error_description }`. |
+| POST | `/oauth/revoke` | Form-encoded `token` (access or refresh). Always answers 200. |
+
+### MCP endpoint
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/mcp` | Streamable HTTP, stateless (one server per request, JSON responses). `Authorization: Bearer <access token>`. Other methods get 405. |
+
+- A missing, expired or revoked token gets `401` with `WWW-Authenticate: Bearer resource_metadata="<PUBLIC_URL>/.well-known/oauth-protected-resource"`.
+- Tools run as the admin who approved the connection.
+- Tool errors are returned as `isError: true`, with the usual `{ error: { code, message, issues? } }` JSON as text.
+- Publishing goes through a preview tool that returns a single-use `confirmToken` (10 minutes, bound to the draft). A changed draft gives `preview_stale`.
+- Never exposed: delete site, erase subject, rotate secret key, import, CSV export.
+- Secret keys and `ipHashSalt` never appear in tool output. `list_consents` omits `consentId`, `subjectId`, `pageUrl`, `userAgent` and `ipHash`.
+
+### Admin API for the consent screen and "Connected apps" (`/admin/api`, session + CSRF on mutations)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/admin/api/oauth/authorize-info` | Same query as authorize. Validates it (`400` with `invalid_client`, `invalid_redirect_uri` or `invalid_request`) and returns `{ clientName, redirectHost, adminEmail }`. |
+| POST | `/admin/api/oauth/authorize` | Body: the authorize params plus `decision` (`allow` or `deny`). Response `{ redirectTo }`: the client's redirect with `code` (or `error=access_denied`) and `state`. |
+| GET | `/admin/api/oauth/tokens` | Active connections: `id`, `clientName`, `adminEmail`, `createdAt`, `lastUsedAt`, `expiresAt` |
+| DELETE | `/admin/api/oauth/tokens/:id` | Revoke. 204, or 404 |
+
 ## Static files
 
 - `/admin/*` (except `/admin/api`) serves the console SPA from `CONSOLE_DIR`. Unknown paths without a file extension fall back to `index.html`, so the console must be built with `base: '/admin/'`.

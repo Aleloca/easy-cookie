@@ -71,10 +71,11 @@ The server and the CLI read `.env` from the working directory. Real environment 
 | `DATABASE_URL` | required | Postgres connection string. Already set by Compose. |
 | `PORT` | `8787` | HTTP port. |
 | `HOST` | all interfaces | Interface to listen on. Set `127.0.0.1` behind a reverse proxy on the same host. |
-| `PUBLIC_URL` | derived from each request | Public base URL, without a trailing `/`. It is written into the `log` block of the delivered config and into the asset URLs of `embed.js`. An `https://` URL also makes the console session cookie `Secure`. |
+| `PUBLIC_URL` | derived from each request | Public base URL, without a trailing `/`. It is written into the `log` block of the delivered config and into the asset URLs of `embed.js`. An `https://` URL also makes the console session cookie `Secure`. **Required for MCP and OAuth**: without it `/mcp` and `/oauth/*` answer 503. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | The first admin, created on boot only when no admin exists. The password needs at least 10 characters. |
 | `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For` / `X-Real-IP`. Set `true` **only** when the proxy overwrites that header; otherwise clients can spoof their IP. |
 | `RATE_LIMIT_PER_MINUTE` | `60` | Consent records per minute, per IP hash, per site. |
+| `MCP_ALLOWED_REDIRECTS` | none | Extra redirect URL prefixes that OAuth clients may register, comma-separated, for MCP clients other than Claude (see [Use with Claude](/docs/claude/)). A prefix matches the same origin and the same path or a sub-path. Claude's callbacks and `localhost` are always allowed. |
 | `STATIC_DIR` | `../../packages/core/dist` | Built core assets served under `/static` (`easy-cookie.iife.js`, `easy-cookie.css`). Relative paths resolve from `apps/server`. |
 | `POLICY_DIR` | `../../packages/policy/dist` | Built `@easy-cookie/policy`. Only `easy-cookie-legal.css` is served from it, when it is not in `STATIC_DIR`. |
 | `CONSOLE_DIR` | `../console/dist` | Built console, served under `/admin`. |
