@@ -42,11 +42,12 @@ export function registerPrompts(server: McpServer): void {
       argsSchema: {
         domain: z
           .string()
+          .toLowerCase()
           .max(253)
           .regex(/^(localhost|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+)$/, 'Bare lowercase hostname, no scheme, path, port or spaces')
           .describe('Production domain, for example example.com'),
         framework: z.enum(['next', 'react', 'html']).optional().describe('Framework of the site (default html)'),
-        existingPolicyUrl: z.string().url().max(2048).regex(/^https?:\/\//, 'Must be an http(s) URL').optional().describe('URL of an existing privacy or cookie policy to copy from'),
+        existingPolicyUrl: z.string().url().max(2048).regex(/^https?:\/\/[^\s`<>"\x00-\x1f]+$/, 'Must be an http(s) URL without spaces, quotes or backticks').optional().describe('URL of an existing privacy or cookie policy to copy from'),
       },
     },
     (args) => ({ messages: [{ role: 'user', content: { type: 'text', text: setupProjectText(args) } }] }),
