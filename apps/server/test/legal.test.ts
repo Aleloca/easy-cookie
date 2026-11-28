@@ -92,6 +92,9 @@ describe('legal documents (admin)', () => {
     expect((await admin.put(`/sites/${site.id}/legal/terms/draft`, { draft: { translations: { it: { title: 1 } } } })).status).toBe(400);
     expect((await admin.put(`/sites/${site.id}/legal/terms/draft`, {})).status).toBe(400);
 
+    expect((await admin.post(`/sites/${site.id}/legal/terms/versions`, { note: 'first' })).status).toBe(422); // [[da compilare]] left
+    draft.translations.it.body = 'Corpo compilato';
+    await admin.put(`/sites/${site.id}/legal/terms/draft`, { draft });
     const pub = await admin.post(`/sites/${site.id}/legal/terms/versions`, { note: 'first' });
     expect(pub.status).toBe(201);
     const v1 = (await pub.json()) as any;
@@ -133,6 +136,27 @@ describe('legal documents (admin)', () => {
     expect(((await res.json()) as any).error.code).toBe('empty_document');
   });
 
+  it('refuses to publish while any translation still has a [[placeholder]]', async () => {
+    const site = await createSite();
+    const fresh = await admin.post(`/sites/${site.id}/legal/cookie/versions`, {});
+    expect(fresh.status).toBe(422);
+    const err = ((await fresh.json()) as any).error;
+    expect(err.code).toBe('placeholders_left');
+    expect(err.message).toMatch(/^Fill every \[\[placeholder\]\] before publishing \(\d+ left\)$/);
+
+    await admin.put(`/sites/${site.id}/legal/cookie/draft`, {
+      draft: content({ it: { title: 'Cookie', body: 'ok' }, en: { title: 'Cookie', body: 'x [[a]] [[b]]' } }),
+    });
+    const second = await admin.post(`/sites/${site.id}/legal/cookie/versions`, {});
+    expect(second.status).toBe(422);
+    expect(((await second.json()) as any).error.message).toBe('Fill every [[placeholder]] before publishing (2 left)');
+
+    await admin.put(`/sites/${site.id}/legal/cookie/draft`, {
+      draft: content({ it: { title: 'Cookie', body: 'ok' }, en: { title: 'Cookie', body: 'x' } }),
+    });
+    expect((await admin.post(`/sites/${site.id}/legal/cookie/versions`, {})).status).toBe(201);
+  });
+
   it('requires CSRF on mutations', async () => {
     const site = await createSite();
     const res = await app.request(`/admin/api/sites/${site.id}/legal/cookie/versions`, {
@@ -168,6 +192,7 @@ describe('legal documents (admin)', () => {
 
   it('deletes documents and versions with the site', async () => {
     const site = await createSite();
+    await admin.put(`/sites/${site.id}/legal/cookie/draft`, { draft: content({ it: { title: 'C', body: 'ok' } }) });
     await admin.post(`/sites/${site.id}/legal/cookie/versions`, {});
     expect(await prisma.legalDocumentVersion.count()).toBe(1);
     expect((await admin.del(`/sites/${site.id}`)).status).toBe(204);

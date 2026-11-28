@@ -584,12 +584,13 @@ const en: Dict = {
     notePlaceholder: 'What changes, e.g. updated retention periods',
     publishWarn: (n: number) =>
       n === 1
-        ? '1 field is still to be filled in: it will be published as it is, highlighted.'
-        : `${n} fields are still to be filled in: they will be published as they are, highlighted.`,
+        ? '1 field is still to be filled in: fill it in before publishing.'
+        : `${n} fields are still to be filled in: fill them in before publishing.`,
     publishConfirm: 'Stamp and publish',
     publishing: 'Publishing…',
     versionExists: 'A version with this ID already exists. Pick another one.',
     versionInvalid: 'Use 1 to 64 letters, digits, dots, dashes or underscores.',
+    placeholdersLeft: 'Some [[placeholders]] are still to be filled in, in at least one language. Fill them in before publishing.',
     emptyDocument: 'The document is empty: write the text in at least one language.',
     published: (v: string) => `Version ${v} published: it is the one readers see.`,
     colStamp: 'Stamp',

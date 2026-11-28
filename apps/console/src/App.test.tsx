@@ -91,7 +91,7 @@ describe('legal documents', () => {
     expect(screen.getByText(/nel testo basta la riga \{\{cookie-table\}\}/)).toBeTruthy();
   });
 
-  it('edits the draft, counts placeholders live and warns before publishing', async () => {
+  it('edits the draft, counts placeholders live and blocks publishing until they are filled', async () => {
     mount('/sites/site_fua/legal/privacy');
     const body = (await screen.findByLabelText(/Testo in Markdown/, undefined, { timeout: 4000 })) as HTMLTextAreaElement;
     expect(screen.getByRole('heading', { name: /3 campi da compilare/ })).toBeTruthy();
@@ -103,6 +103,13 @@ describe('legal documents', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/Restano 4 campi da compilare/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Timbra e pubblica' }));
+    // The server refuses: the localized message shows in the dialog and nothing is published.
+    expect(await within(dialog).findByText(/Ci sono ancora \[\[campi\]\] da compilare/)).toBeTruthy();
+    expect(screen.queryByText(/pubblicata: è quella che vedono i visitatori/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Annulla' }));
+    fireEvent.change(body, { target: { value: body.value.replace(/\[\[[^\]]*\]\]/g, 'x') } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pubblica versione' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Timbra e pubblica' }));
     expect(await screen.findByText(/pubblicata: è quella che vedono i visitatori/)).toBeTruthy();
   });
 

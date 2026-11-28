@@ -144,6 +144,8 @@ export async function publishDocument(
   const translations = Object.values(content.translations);
   if (!translations.length || translations.every((t) => !t.body?.trim()))
     throw new ApiError(422, 'empty_document', 'The document has no content to publish');
+  const left = countPlaceholders(content);
+  if (left > 0) throw new ApiError(422, 'placeholders_left', `Fill every [[placeholder]] before publishing (${left} left)`);
   if (opts.version !== undefined && !REVISION_RE.test(opts.version))
     throw badRequest('version: 1-64 characters, letters, digits, ".", "_" or "-"', 'invalid_version');
   if (opts.note !== undefined && opts.note !== null && (typeof opts.note !== 'string' || opts.note.length > 2000))

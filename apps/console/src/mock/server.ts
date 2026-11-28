@@ -389,6 +389,8 @@ export function createMockServer(opts: MockServerOptions = {}) {
         // Empty when there is no translation or every body is blank (a title alone is not a document).
         if (!Object.values(doc.draft.translations).some((tr) => tr.body.trim()))
           return fail(422, 'empty_document', 'The document has no content');
+        const left = contentPlaceholders(doc.draft);
+        if (left > 0) return fail(422, 'placeholders_left', `Fill every [[placeholder]] before publishing (${left} left)`);
         const explicit = (body?.version as string | undefined)?.trim();
         if (explicit && !/^[A-Za-z0-9._-]{1,64}$/.test(explicit)) return fail(400, 'invalid_version', 'Invalid version id');
         if (explicit && doc.versions.some((v) => v.version === explicit)) return fail(409, 'version_exists', 'Version already exists');

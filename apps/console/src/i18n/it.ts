@@ -600,12 +600,13 @@ const it = {
     notePlaceholder: 'Cosa cambia, ad esempio: aggiornati i tempi di conservazione',
     publishWarn: (n: number) =>
       n === 1
-        ? 'Resta 1 campo da compilare: verrà pubblicato così com’è, evidenziato.'
-        : `Restano ${n} campi da compilare: verranno pubblicati così come sono, evidenziati.`,
+        ? 'Resta 1 campo da compilare: compilalo prima di pubblicare.'
+        : `Restano ${n} campi da compilare: compilali prima di pubblicare.`,
     publishConfirm: 'Timbra e pubblica',
     publishing: 'Pubblicazione…',
     versionExists: 'Esiste già una versione con questo ID. Scegline un altro.',
     versionInvalid: 'Usa da 1 a 64 caratteri tra lettere, numeri, punto, trattino e trattino basso.',
+    placeholdersLeft: 'Ci sono ancora [[campi]] da compilare, in almeno una lingua. Compilali prima di pubblicare.',
     emptyDocument: 'Il documento è vuoto: scrivi il testo in almeno una lingua.',
     published: (v: string) => `Versione ${v} pubblicata: è quella che vedono i visitatori.`,
     // versions
